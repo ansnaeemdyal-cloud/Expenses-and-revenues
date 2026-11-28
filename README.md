@@ -44,7 +44,8 @@
 ## هيكل المشروع
 
 ```
-├── .github/workflows/android.yml     # بناء APK تلقائياً (debug + release موقّع اختياري)
+├── .github/workflows/android.yml     # بناء APK يدوياً (debug + release موقّع اختياري)
+├── .github/workflows/deploy-supabase.yml  # نشر migrations ودالة admin-users
 ├── capacitor.config.ts               # إعداد تطبيق Android
 ├── netlify.toml                      # البناء + إعادة توجيه SPA + ترويسات الأمان (CSP...)
 ├── index.html
@@ -220,7 +221,7 @@ git push -u origin main
 
 ## الخطوة 7: أسرار GitHub لبناء APK
 
-يُبنى الـ APK تلقائياً عبر GitHub Actions مع كل push. افتح المستودع ← **Settings ← Secrets and variables ← Actions ← New repository secret** وأضف:
+يُبنى الـ APK عبر GitHub Actions **يدوياً عند الطلب** (لتوفير دقائق Actions)، باستخدام Java 21 وCapacitor 7. افتح المستودع ← **Settings ← Secrets and variables ← Actions ← New repository secret** وأضف:
 
 **إلزامي (لأن عناوين Supabase تُدمج داخل التطبيق):**
 
@@ -280,15 +281,9 @@ base64 -w 0 release.jks > release.jks.b64        # على macOS: base64 -i relea
 
 ## الخطوة 8: تنزيل الـ APK وتثبيته
 
-- **من أي build:** المستودع ← **Actions** ← اختر آخر تشغيل ناجح لـ **Build Android APK** ← في الأسفل قسم **Artifacts** ← نزّل الملف المضغوط وفكّه، ستجد `...-debug-N.apk` (و`...-release-N.apk` إن أضفت أسرار keystore).
-- **كإصدار رسمي:** أنشئ tag يبدأ بـ `v`:
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-سيظهر في **Releases** مع ملفات الـ APK مرفقة، ويمكن مشاركة الرابط مباشرة.
+- **بناء APK:** المستودع ← **Actions** ← **Build Android APK** ← **Run workflow** ← اختر الفرع `main` ← **Run workflow**. يستغرق البناء نحو 5–8 دقائق.
+- **التنزيل:** افتح التشغيل بعد نجاحه ← قسم **Artifacts** في الأسفل ← نزّل الملف المضغوط وفكّه. ستجد `...-debug-N.apk`، و`...-release-N.apk` إن أضفت أسرار keystore.
+- **كإصدار رسمي:** عند الضغط على **Run workflow** اكتب اسم إصدار في الخانة (مثل `v1.0.0`). سيظهر في **Releases** مع ملفات الـ APK مرفقة، ويمكن مشاركة الرابط مباشرة.
 
 - **التثبيت على الجوال:** انقل الـ APK إلى الجوال وافتحه، واسمح بـ **التثبيت من مصادر غير معروفة** عند الطلب.
 
