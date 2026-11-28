@@ -1,10 +1,33 @@
 -- اختبارات الأمان والمنطق (تُشغّل بعد الـ migrations على قاعدة الاختبار)
 \set ON_ERROR_STOP 1
 insert into auth.users values
- ('00000000-0000-0000-0000-000000000001','owner@x.com'),
+ ('00000000-0000-0000-0000-000000000001','9647701234567@phone.naeem-shops.app'),
  ('00000000-0000-0000-0000-000000000002','sup@shops.local'),
  ('00000000-0000-0000-0000-000000000003','sk@shops.local');
-select public.make_owner('owner@x.com', 'الوالد');
+-- توحيد الرقم في SQL يطابق الواجهة/الـ Edge Function
+do $$ begin
+  assert public.normalize_iraqi_phone('07701234567') = '9647701234567';
+  assert public.normalize_iraqi_phone('7701234567') = '9647701234567';
+  assert public.normalize_iraqi_phone('+9647701234567') = '9647701234567';
+  assert public.normalize_iraqi_phone('009647701234567') = '9647701234567';
+  assert public.normalize_iraqi_phone('+964 0770 123 4567') = '9647701234567';
+  assert public.normalize_iraqi_phone('0770-123-4567') = '9647701234567';
+  assert public.normalize_iraqi_phone('٠٧٧٠١٢٣٤٥٦٧') = '9647701234567';
+  assert public.normalize_iraqi_phone('۰۷۵۰۱۲۳۴۵۶۷') = '9647501234567';
+  assert public.normalize_iraqi_phone('0770123456') is null;
+  assert public.normalize_iraqi_phone('06701234567') is null;
+  assert public.normalize_iraqi_phone('07201234567') is null;
+  assert public.normalize_iraqi_phone('abc') is null;
+end $$;
+select public.make_owner('٠٧٧٠ ١٢٣ ٤٥٦٧', 'الوالد');
+do $$ begin assert (select phone from public.profiles where role = 'owner') = '9647701234567', 'owner phone'; end $$;
+-- منع تكرار الرقم
+do $$ begin
+  begin
+    insert into public.profiles (id, username, full_name, role, phone) values ('00000000-0000-0000-0000-000000000002','dup','x','supervisor','9647701234567');
+    raise exception 'duplicate phone allowed';
+  exception when unique_violation then null; end;
+end $$;
 insert into public.profiles (id, username, full_name, role, can_view_total) values
  ('00000000-0000-0000-0000-000000000002','sup','مشرف','supervisor', false),
  ('00000000-0000-0000-0000-000000000003','skuser','كاشير سومر','shop_user', false);

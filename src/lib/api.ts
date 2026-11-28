@@ -216,11 +216,11 @@ export interface UserPayload {
   active?: boolean;
 }
 
-export async function createUser(p: UserPayload & { login: string; password: string }) {
-  return adminCall<{ id: string; email: string }>({ action: 'create', ...p });
+export async function createUser(p: UserPayload & { phone: string; password: string }) {
+  return adminCall<{ id: string; phone: string }>({ action: 'create', ...p });
 }
 
-export async function updateUser(userId: string, p: UserPayload) {
+export async function updateUser(userId: string, p: UserPayload & { phone?: string }) {
   return adminCall<{ ok: true }>({ action: 'update', user_id: userId, ...p });
 }
 

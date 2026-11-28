@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { loginToEmail, supabase } from '../lib/supabase';
+import { phoneToLoginEmail, supabase } from '../lib/supabase';
 import { errorMessage } from '../lib/errors';
 import { useSettings } from './SettingsContext';
 import { touchLastActive } from '../hooks/useIdleLogout';
@@ -17,7 +17,7 @@ interface AuthState {
 }
 
 interface Ctx extends AuthState {
-  signIn: (login: string, password: string) => Promise<void>;
+  signIn: (phone: string, password: string) => Promise<void>;
   signOut: (notice?: string) => Promise<void>;
   refresh: () => Promise<void>;
   isOwner: boolean;
@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       const uid = session.user.id;
       const [p, a, sh] = await Promise.all([
-        supabase.from('profiles').select('id, username, full_name, role, can_view_total, active').eq('id', uid).maybeSingle(),
+        supabase.from('profiles').select('id, username, phone, full_name, role, can_view_total, active').eq('id', uid).maybeSingle(),
         supabase.from('user_shops').select('shop_id, can_edit').eq('user_id', uid),
         supabase.from('shops').select('id, name, sort_order, share_partner_id, active').eq('active', true).order('sort_order'),
       ]);
@@ -96,9 +96,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, [loadUser]);
 
-  const signIn = useCallback(async (login: string, password: string) => {
+  const signIn = useCallback(async (phone: string, password: string) => {
+    const email = phoneToLoginEmail(phone); // يرمي رسالة عربية إن كان الرقم غير صحيح
     touchLastActive();
-    const { error } = await supabase.auth.signInWithPassword({ email: loginToEmail(login), password });
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw new Error(errorMessage(error));
     setState((s) => ({ ...s, notice: null }));
   }, []);

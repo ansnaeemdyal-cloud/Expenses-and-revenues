@@ -15,7 +15,7 @@ const MESSAGES: Record<string, string> = {
   SHOP_IMMUTABLE: 'لا يمكن نقل السجل إلى محل آخر',
   RANGE_TOO_LARGE: 'الفترة طويلة جداً (الحد 5 سنوات)',
   INVALID_RANGE: 'تاريخ البداية بعد تاريخ النهاية',
-  'Invalid login credentials': 'اسم المستخدم أو كلمة السر غير صحيحة',
+  'Invalid login credentials': 'رقم الهاتف أو كلمة السر غير صحيحة',
   'User is banned': 'هذا الحساب معطّل، راجع المالك',
   'Failed to fetch': 'تعذر الاتصال بالخادم، تحقق من الإنترنت',
 };

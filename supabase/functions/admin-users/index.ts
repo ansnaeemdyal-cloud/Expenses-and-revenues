@@ -2,13 +2,16 @@
 // Edge Function: admin-users — إدارة المستخدمين (للمالك فقط)
 // مفتاح service_role يُقرأ من متغيرات بيئة الدالة فقط ولا يصل للواجهة أبداً.
 // الأوامر: list | create | update | set_password | delete
+// الدخول برقم الهاتف: الرقم الموحّد 964XXXXXXXXXX يُخزَّن داخلياً كبريد 964XXXXXXXXXX@LOGIN_DOMAIN
 // =====================================================================
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
+import { DEFAULT_LOGIN_DOMAIN, normalizeIraqiPhone, phoneToEmail } from '../_shared/phone.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const LOGIN_DOMAIN = (Deno.env.get('LOGIN_DOMAIN') ?? 'shops.local').toLowerCase();
+// يجب أن يطابق VITE_LOGIN_DOMAIN في الواجهة
+const LOGIN_DOMAIN = (Deno.env.get('LOGIN_DOMAIN') || DEFAULT_LOGIN_DOMAIN).trim().toLowerCase();
 // أصول مسموحة لـ CORS (مفصولة بفواصل). الافتراضي * لأن الحماية بالتوكن وليست بالكوكيز
 const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ?? '*').split(',').map((s) => s.trim());
 
@@ -87,17 +90,18 @@ function shops(v: unknown, r: Role): ShopAccess[] {
   return out;
 }
 
-/** يحوّل اسم المستخدم أو البريد إلى بريد الدخول واسم المستخدم المخزّن */
-function loginToEmail(login: string): { email: string; username: string } {
-  const l = login.trim().toLowerCase();
-  if (l.includes('@')) {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(l)) throw new HttpError(400, 'البريد الإلكتروني غير صالح');
-    return { email: l, username: l };
-  }
-  if (!/^[a-z0-9._-]{3,40}$/.test(l)) {
-    throw new HttpError(400, 'اسم المستخدم: 3-40 حرفاً إنجليزياً أو أرقاماً أو . _ - فقط');
-  }
-  return { email: `${l}@${LOGIN_DOMAIN}`, username: l };
+/** رقم الهاتف => الرقم الموحّد + البريد الداخلي (نفس دالة الواجهة) */
+function phoneLogin(v: unknown): { phone: string; email: string } {
+  const r = normalizeIraqiPhone(typeof v === 'string' ? v : '');
+  if (!r.ok) throw new HttpError(400, r.error);
+  return { phone: r.phone, email: phoneToEmail(r.phone, LOGIN_DOMAIN) };
+}
+
+async function assertPhoneFree(admin: SupabaseClient, phone: string, exceptId?: string) {
+  let q = admin.from('profiles').select('id').eq('phone', phone);
+  if (exceptId) q = q.neq('id', exceptId);
+  const { data } = await q.maybeSingle();
+  if (data) throw new HttpError(409, 'رقم الهاتف مسجّل لمستخدم آخر');
 }
 
 async function audit(admin: SupabaseClient, actor: { id: string; name: string }, recordId: string, action: string, oldData: unknown, newData: unknown) {
@@ -165,22 +169,22 @@ Deno.serve(async (req) => {
       case 'list': {
         const { data: profiles, error } = await admin
           .from('profiles')
-          .select('id, username, full_name, role, can_view_total, active, created_at, user_shops(shop_id, can_edit)')
+          .select('id, username, phone, full_name, role, can_view_total, active, created_at, user_shops(shop_id, can_edit)')
           .order('created_at');
         if (error) throw new HttpError(500, error.message);
-        const authUsers = new Map<string, { email?: string; last_sign_in_at?: string }>();
+        const authUsers = new Map<string, { last_sign_in_at?: string }>();
         let page = 1;
         for (;;) {
           const { data, error: le } = await admin.auth.admin.listUsers({ page, perPage: 200 });
           if (le) throw new HttpError(500, le.message);
-          for (const u of data.users) authUsers.set(u.id, { email: u.email, last_sign_in_at: u.last_sign_in_at });
+          for (const u of data.users) authUsers.set(u.id, { last_sign_in_at: u.last_sign_in_at });
           if (data.users.length < 200) break;
           page++;
         }
-        const users = (profiles ?? []).map((p) => ({
+        // البريد الداخلي لا يُرسل للواجهة؛ نعرض الرقم فقط
+        const users = (profiles ?? []).map(({ user_shops, ...p }) => ({
           ...p,
-          shops: (p as { user_shops: ShopAccess[] }).user_shops ?? [],
-          email: authUsers.get(p.id)?.email ?? null,
+          shops: (user_shops as ShopAccess[]) ?? [],
           last_sign_in_at: authUsers.get(p.id)?.last_sign_in_at ?? null,
         }));
         return json({ users }, 200, origin);
@@ -188,15 +192,14 @@ Deno.serve(async (req) => {
 
       // ---------------- إنشاء مستخدم ----------------
       case 'create': {
-        const { email, username } = loginToEmail(str(body.login, 'اسم المستخدم', 3, 120));
+        const { phone, email } = phoneLogin(body.phone);
         const fullName = str(body.full_name, 'الاسم', 1, 100);
         const pw = password(body.password);
         const r = role(body.role);
         const list = shops(body.shops, r);
         const canViewTotal = r === 'owner' ? true : r === 'supervisor' ? Boolean(body.can_view_total) : false;
 
-        const { data: exists } = await admin.from('profiles').select('id').eq('username', username).maybeSingle();
-        if (exists) throw new HttpError(409, 'اسم المستخدم مستخدم مسبقاً');
+        await assertPhoneFree(admin, phone);
 
         const { data: created, error: ce } = await admin.auth.admin.createUser({
           email,
@@ -205,14 +208,15 @@ Deno.serve(async (req) => {
           user_metadata: { full_name: fullName },
         });
         if (ce || !created.user) {
-          const msg = ce?.message?.includes('already') ? 'هذا الحساب موجود مسبقاً' : ce?.message ?? 'تعذر إنشاء الحساب';
+          const msg = ce?.message?.includes('already') ? 'رقم الهاتف مسجّل مسبقاً' : ce?.message ?? 'تعذر إنشاء الحساب';
           throw new HttpError(400, msg);
         }
         const uid = created.user.id;
         try {
           const { error: pe } = await admin.from('profiles').insert({
             id: uid,
-            username,
+            username: phone,
+            phone,
             full_name: fullName,
             role: r,
             can_view_total: canViewTotal,
@@ -228,7 +232,7 @@ Deno.serve(async (req) => {
           throw e;
         }
         await audit(admin, actor, uid, 'create_user', null, await snapshot(admin, uid));
-        return json({ id: uid, email }, 200, origin);
+        return json({ id: uid, phone }, 200, origin);
       }
 
       // ---------------- تعديل مستخدم ----------------
@@ -245,9 +249,21 @@ Deno.serve(async (req) => {
         const fullName = body.full_name === undefined ? before.full_name : str(body.full_name, 'الاسم', 1, 100);
         const canViewTotal = r === 'owner' ? true : r === 'supervisor' ? Boolean(body.can_view_total) : false;
 
+        // تغيير رقم الهاتف (اختياري): يتغير بريد الدخول الداخلي معه
+        let phone: string | null = before.phone ?? null;
+        if (body.phone !== undefined && body.phone !== null && body.phone !== '') {
+          const next = phoneLogin(body.phone);
+          if (next.phone !== before.phone) {
+            await assertPhoneFree(admin, next.phone, uid);
+            const { error: ee } = await admin.auth.admin.updateUserById(uid, { email: next.email, email_confirm: true });
+            if (ee) throw new HttpError(400, ee.message.includes('already') ? 'رقم الهاتف مسجّل مسبقاً' : ee.message);
+            phone = next.phone;
+          }
+        }
+
         const { error: ue } = await admin
           .from('profiles')
-          .update({ full_name: fullName, role: r, can_view_total: canViewTotal, active })
+          .update({ full_name: fullName, role: r, can_view_total: canViewTotal, active, phone, username: phone ?? before.username })
           .eq('id', uid);
         if (ue) throw new HttpError(400, ue.message);
         await replaceShops(admin, uid, list);

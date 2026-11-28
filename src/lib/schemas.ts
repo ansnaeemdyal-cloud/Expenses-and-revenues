@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeIraqiPhone } from './phone';
 
 const MAX = 100_000_000_000_000;
 
@@ -47,15 +48,18 @@ export const expenseSchema = z
 
 export type ExpenseInput = z.infer<typeof expenseSchema>;
 
+/** رقم موبايل عراقي، يُحوَّل إلى الصيغة الموحّدة 964XXXXXXXXXX */
+export const phoneField = z.string().transform((v, ctx) => {
+  const r = normalizeIraqiPhone(v);
+  if (!r.ok) {
+    ctx.addIssue({ code: 'custom', message: r.error });
+    return z.NEVER;
+  }
+  return r.phone;
+});
+
 export const userSchema = z.object({
-  login: z
-    .string()
-    .trim()
-    .min(3, 'اسم المستخدم 3 أحرف على الأقل')
-    .max(120)
-    .refine((v) => (v.includes('@') ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) : /^[A-Za-z0-9._-]{3,40}$/.test(v)), {
-      message: 'اسم المستخدم: أحرف إنجليزية وأرقام و . _ - فقط، أو بريد إلكتروني صالح',
-    }),
+  phone: phoneField,
   full_name: z.string().trim().min(1, 'الاسم مطلوب').max(100),
   password: z.string().min(8, 'كلمة السر 8 أحرف على الأقل').max(72),
   role: z.enum(['owner', 'supervisor', 'shop_user']),

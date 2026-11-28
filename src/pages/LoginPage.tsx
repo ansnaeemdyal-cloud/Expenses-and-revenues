@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Lock, User, LogIn } from 'lucide-react';
+import { Eye, EyeOff, Lock, Phone, LogIn } from 'lucide-react';
+import { normalizeIraqiPhone, toLatinDigits } from '../lib/phone';
 import { useAuth } from '../contexts/AuthContext';
 import { Spinner } from '../components/ui';
 
 export default function LoginPage() {
   const { session, profile, loading, signIn, notice, clearNotice } = useAuth();
   const location = useLocation();
-  const [login, setLogin] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -22,13 +23,18 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     clearNotice();
-    if (!login.trim() || !password) {
-      setError('أدخل اسم المستخدم وكلمة السر');
+    const p = normalizeIraqiPhone(phone);
+    if (!p.ok) {
+      setError(p.error);
+      return;
+    }
+    if (!password) {
+      setError('أدخل كلمة السر');
       return;
     }
     setBusy(true);
     try {
-      await signIn(login, password);
+      await signIn(phone, password);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -49,21 +55,24 @@ export default function LoginPage() {
           {notice && <div className="rounded-2xl border border-accent/40 bg-accent/10 p-3 text-sm">{notice}</div>}
 
           <div>
-            <label htmlFor="login" className="field-label">
-              اسم المستخدم أو البريد
+            <label htmlFor="phone" className="field-label">
+              رقم الهاتف
             </label>
             <div className="relative">
-              <User className="icon pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted" />
+              <Phone className="icon pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted" />
               <input
-                id="login"
-                className="input pr-12"
+                id="phone"
+                type="tel"
+                inputMode="tel"
                 dir="ltr"
+                className="input num pr-12 text-left text-lg tracking-wide"
+                placeholder="07XX XXX XXXX"
                 autoComplete="username"
-                autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                value={login}
-                onChange={(e) => setLogin(e.target.value)}
+                maxLength={20}
+                value={phone}
+                onChange={(e) => setPhone(toLatinDigits(e.target.value))}
               />
             </div>
           </div>

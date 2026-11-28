@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { DEFAULT_LOGIN_DOMAIN, normalizeIraqiPhone, phoneToEmail } from './phone';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -15,10 +16,15 @@ export const supabase = createClient(url || 'https://invalid.supabase.co', anonK
   },
 });
 
-export const LOGIN_DOMAIN = (import.meta.env.VITE_LOGIN_DOMAIN || 'shops.local').toLowerCase();
+/** نطاق البريد الداخلي — يجب أن يطابق LOGIN_DOMAIN في Edge Function */
+export const LOGIN_DOMAIN = (import.meta.env.VITE_LOGIN_DOMAIN || DEFAULT_LOGIN_DOMAIN).trim().toLowerCase();
 
-/** اسم مستخدم بدون @ يتحول إلى بريد وهمي على نطاق الدخول */
-export function loginToEmail(login: string): string {
-  const l = login.trim().toLowerCase();
-  return l.includes('@') ? l : `${l}@${LOGIN_DOMAIN}`;
+/**
+ * رقم الهاتف => البريد الداخلي 964XXXXXXXXXX@LOGIN_DOMAIN (لا يظهر للمستخدم).
+ * يرمي خطأً برسالة عربية إن كان الرقم غير صحيح.
+ */
+export function phoneToLoginEmail(phoneInput: string): string {
+  const r = normalizeIraqiPhone(phoneInput);
+  if (!r.ok) throw new Error(r.error);
+  return phoneToEmail(r.phone, LOGIN_DOMAIN);
 }

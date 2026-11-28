@@ -6,7 +6,7 @@
  *  - سطر الرأس يُكتشف بالنص: Category | Item | Item Qty | Total (المواقع قد تختلف).
  *  - Category يُكتب في أول سطر من القسم فقط؛ الأسطر التالية تابعة له. أول مجموعة بلا قسم => "بدون قسم".
  *  - Item = "Total" مجموع قسم (لا يُحسب). Category = "Total" المجموع الكلي للمواد.
- *  - أسفل الملف: Discount, delivery charge, Grand Total.
+ *  - أسفل الملف: Total Discount, Total delivery charge, Grand Total (التسمية والقيمة في أعمدة مختلفة).
  *  - الإيراد المعتمد = مجموع مبالغ المواد، وليس Grand Total.
  */
 
@@ -204,26 +204,26 @@ export function parseCashierRows(rows: Cell[][], fileName = ''): CashierReport {
     const catNorm = catText.toLowerCase();
     const itemNorm = itemText.toLowerCase();
 
-    // سطور التذييل: نبحث عن التسمية في أي خلية
-    const labels = row.map(norm);
-    const has = (pred: (t: string) => boolean) => labels.some(pred);
-    if (has((t) => t === 'grand total' || t === 'grand total:' || t === 'grandtotal')) {
-      grandTotal = lastNumber(row, header.total);
-      itemsEnded = true;
-      continue;
-    }
-    if (has((t) => t.startsWith('discount'))) {
-      discount = lastNumber(row, header.total);
-      itemsEnded = true;
-      continue;
-    }
-    const deliveryLabel = labels.some(
-      (t, c) => t.startsWith('delivery charge') || (c !== header.item && (t === 'delivery' || t === 'delivery:')),
-    );
-    if (deliveryLabel) {
-      deliveryCharge = lastNumber(row, header.total);
-      itemsEnded = true;
-      continue;
+    // سطور التذييل (Total Discount / Total delivery charge / Grand Total):
+    // التسمية قد تكون في أي عمود والقيمة في عمود آخر، لكنها لا تكون أبداً في سطر مادة.
+    if (itemsEnded || !itemText) {
+      const labels = row.map(norm);
+      const has = (pred: (t: string) => boolean) => labels.some(pred);
+      if (has((t) => /^grand\s*total:?$/.test(t))) {
+        grandTotal = lastNumber(row, header.total);
+        itemsEnded = true;
+        continue;
+      }
+      if (has((t) => /^(total\s+)?discount:?$/.test(t))) {
+        discount = lastNumber(row, header.total);
+        itemsEnded = true;
+        continue;
+      }
+      if (has((t) => /^(total\s+)?delivery(\s+charges?)?:?$/.test(t))) {
+        deliveryCharge = lastNumber(row, header.total);
+        itemsEnded = true;
+        continue;
+      }
     }
 
     if (itemsEnded) continue;

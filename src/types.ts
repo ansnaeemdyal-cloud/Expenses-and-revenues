@@ -15,6 +15,8 @@ export interface Shop {
 export interface Profile {
   id: string;
   username: string;
+  /** الرقم الموحّد 964XXXXXXXXXX */
+  phone: string | null;
   full_name: string;
   role: Role;
   can_view_total: boolean;
@@ -116,7 +118,6 @@ export interface OverallReport {
 }
 
 export interface ManagedUser extends Profile {
-  email: string | null;
   last_sign_in_at: string | null;
   created_at: string;
   shops: ShopAccess[];

@@ -35,7 +35,7 @@
 - **المصاريف المشتركة** بين سومر كنج واللفات: تُقسم مناصفة في سجلّين مرتبطين، والتعديل/الحذف يطبّق على الاثنين.
 - **التقارير:** يومي / أسبوعي (السبت–الجمعة) / شهري / من–إلى. تقرير المحل، والتقرير الإجمالي مع مقارنة المحلات مرتبة من الأكثر ربحاً للأكثر خسارة، ورسوم بيانية. كل الحسابات داخل قاعدة البيانات (RPC).
 - **تصدير** PDF (عربي RTL صحيح) وExcel، و**مشاركة واتساب** (Android: ملف PDF، الويب: Web Share، وإلا رابط wa.me بملخص نصي).
-- **المستخدمون:** owner / supervisor / shop_user. التسجيل الذاتي مغلق، والمالك ينشئ الحسابات من داخل البرنامج.
+- **الدخول برقم الهاتف + كلمة السر** (بدون SMS). المستخدمون: owner / supervisor / shop_user. التسجيل الذاتي مغلق، والمالك ينشئ الحسابات من داخل البرنامج.
 - **الأمان:** RLS على كل الجداول، حذف ناعم مع استرجاع للمالك، سجل تعديلات كامل، خروج تلقائي عند الخمول، ترويسات أمان.
 - **التصميم:** Glassmorphism فاخر، 5 ثيمات (ذهبي على أسود، بنفسجي ملكي، أزرق ليلي، زمردي، فاتح)، 3 أحجام خط، خط Tajawal، Mobile-first.
 
@@ -57,8 +57,10 @@
 │   │   ├── 20250101000002_security.sql        # دوال الصلاحيات + RLS + السياسات
 │   │   ├── 20250101000003_audit_and_writes.sql# سجل التعديلات + دوال الحفظ والحذف والاسترجاع
 │   │   ├── 20250101000004_reports.sql         # دوال التقارير + صلاحيات الكائنات
-│   │   └── 20250101000005_seed.sql            # المحلات الخمسة
+│   │   ├── 20250101000005_seed.sql            # المحلات الخمسة
+│   │   └── 20250101000006_phone_login.sql     # عمود رقم الهاتف + make_owner برقم الهاتف
 │   ├── functions/admin-users/index.ts         # Edge Function لإدارة المستخدمين (owner فقط)
+│   ├── functions/_shared/phone.ts             # توحيد رقم الهاتف — مشترك بين الواجهة والـ Edge Function
 │   └── tests/                                 # اختبارات SQL للأمان والمنطق (Postgres محلي)
 └── src/
     ├── main.tsx, App.tsx, index.css
@@ -68,7 +70,9 @@
     ├── components/    # Layout, Guards, ui, Charts, PeriodPicker, Autocomplete, ExportBar, Printable
     ├── lib/
     │   ├── supabase.ts, api.ts, errors.ts, schemas.ts (zod), format.ts, dates.ts, share.ts, summary.ts
-    │   ├── excel/cashier.ts (+ cashier.test.ts)   # قارئ تقرير الكاشير
+    │   ├── phone.ts (+ phone.test.ts)             # يعيد تصدير دالة التوحيد المشتركة
+    │   ├── excel/cashier.ts (+ اختبارات)          # قارئ تقرير الكاشير
+    │   ├── excel/__fixtures__/                    # ملفات كاشير حقيقية (سومر كنج 25–27/11/2026) للاختبار
     │   └── export/pdf.ts, export/excel.ts
     └── pages/         # Login, Home, Shop, RevenueForm, ImportExcel, ExpenseForm,
                        # OverallReport, Users, AuditLog, Trash, Settings
@@ -80,7 +84,7 @@
 
 1. ادخل إلى <https://supabase.com> وأنشئ حساباً، ثم **New project**. اختر اسماً (مثل `naeem-shops-finance`) وكلمة سر قوية لقاعدة البيانات، ومنطقة قريبة (مثل Frankfurt).
 2. بعد اكتمال الإنشاء افتح **SQL Editor** ← **New query**.
-3. افتح ملفات المجلد `supabase/migrations/` **بالترتيب** (من 1 إلى 5)، وانسخ محتوى كل ملف كاملاً والصقه واضغط **Run**. يجب أن يظهر `Success` لكل ملف.
+3. افتح ملفات المجلد `supabase/migrations/` **بالترتيب** (من 1 إلى 6)، وانسخ محتوى كل ملف كاملاً والصقه واضغط **Run**. يجب أن يظهر `Success` لكل ملف.
    - **بديل (Supabase CLI):** `npx supabase login` ثم `npx supabase link --project-ref <REF>` ثم `npx supabase db push`.
 4. **إغلاق التسجيل الذاتي (مهم):** من **Authentication ← Sign In / Providers ← Email** أطفئ خيار **Allow new users to sign up**. اترك مزوّد Email مفعّلاً (للدخول).
 5. من **Project Settings ← API** انسخ:
@@ -99,32 +103,65 @@
 ```bash
 npx supabase login
 npx supabase link --project-ref <PROJECT_REF>        # REF هو الجزء قبل .supabase.co في الرابط
-npx supabase functions deploy admin-users
-# (اختياري) نطاق الدخول باسم مستخدم، يجب أن يطابق VITE_LOGIN_DOMAIN في الواجهة:
-npx supabase secrets set LOGIN_DOMAIN=shops.local
+npx supabase functions deploy admin-users            # يرفع معها تلقائياً الملف المشترك _shared/phone.ts
+# (اختياري) تغيير نطاق البريد الداخلي — يجب أن يطابق VITE_LOGIN_DOMAIN في الواجهة:
+npx supabase secrets set LOGIN_DOMAIN=phone.naeem-shops.app
 # (اختياري) تقييد CORS على موقعك:
 npx supabase secrets set ALLOWED_ORIGINS=https://your-site.netlify.app,https://localhost
 ```
 
 > المتغيرات `SUPABASE_URL` و`SUPABASE_ANON_KEY` و`SUPABASE_SERVICE_ROLE_KEY` تُحقن تلقائياً في الدالة، فلا تضعها أنت.
 >
-> **بديل بدون CLI:** من لوحة Supabase ← **Edge Functions ← Deploy a new function ← Via Editor**، سمّها `admin-users` بالضبط، والصق محتوى `supabase/functions/admin-users/index.ts`، واترك **Verify JWT** مفعّلاً.
+> استخدم الـ CLI للنشر، لأن الدالة تستورد الملف المشترك `supabase/functions/_shared/phone.ts`. محرّر الويب في لوحة Supabase لا يرفعه تلقائياً.
 
-**كيف يعمل الدخول باسم مستخدم؟** عندما ينشئ المالك حساباً باسم مستخدم مثل `ali`، يُخزَّن في Supabase كبريد وهمي `ali@shops.local`. في شاشة الدخول يكفي كتابة `ali`. ويمكن أيضاً إنشاء حساب ببريد حقيقي والدخول به.
+### كيف يعمل الدخول برقم الهاتف؟
+
+- لا يوجد SMS ولا Phone Auth. داخلياً يبقى Supabase على **Email/Password**.
+- المستخدم يكتب رقمه بأي صيغة: `07701234567` أو `7701234567` أو `+9647701234567` أو `009647701234567`، مع مسافات أو شرطات، وبالأرقام العربية أيضاً (`٠٧٧٠...`).
+- البرنامج يوحّده دائماً إلى `964` + عشرة أرقام تبدأ بـ 7 (مثال: `9647701234567`)، ويتحقق أنه موبايل عراقي (075، 077، 078، 079...).
+- ثم يحوّله إلى بريد داخلي: `9647701234567@phone.naeem-shops.app`. **هذا البريد لا يظهر للمستخدم في أي مكان.**
+- دالة التوحيد ملف واحد (`supabase/functions/_shared/phone.ts`) تستخدمه الواجهة والـ Edge Function معاً. وفي القاعدة نسخة مطابقة لها (`normalize_iraqi_phone`)، والاختبارات تتأكد أن النسختين تعطيان نفس النتيجة.
+- الرقم فريد: لا يمكن تسجيل نفس الرقم لمستخدمين اثنين (فحص في الـ Edge Function + فهرس فريد في القاعدة).
+
+### لماذا النطاق `phone.naeem-shops.app`؟
+
+Supabase Auth يرفض في التحقق الموسّع النطاقات المحجوزة مثل `.local` و`.test` و`.example` و`.invalid`، ونطاقات مثل `example.com` و`test.com`. لذلك اخترنا نطاقاً عادياً. **لن يُرسل إليه أي بريد إطلاقاً**: الحسابات تُنشأ مؤكدة مسبقاً، وتغيير كلمة السر يتم من داخل البرنامج. لذلك لا يلزم أن يكون النطاق موجوداً أو مملوكاً لك.
+
+- إن كان لديك نطاق خاص، يمكنك استخدام نطاق فرعي منه (مثل `users.yourdomain.com`). ضعه في `LOGIN_DOMAIN` (الدالة) و`VITE_LOGIN_DOMAIN` (Netlify وGitHub) **قبل** إنشاء أي حساب، لأن تغييره لاحقاً يمنع الحسابات القديمة من الدخول.
+- ⚠️ لا تستخدم زر **Send password recovery** من لوحة Supabase لهذه الحسابات. غيّر كلمات السر من شاشة **المستخدمين** داخل البرنامج.
 
 ---
 
-## الخطوة 3: إنشاء أول حساب owner
+## الخطوة 3: إنشاء أول حساب owner (برقم الهاتف)
 
-1. في Supabase: **Authentication ← Users ← Add user ← Create new user**. أدخل بريداً (مثل `owner@shops.local` أو بريدك الحقيقي) وكلمة سر قوية، وفعّل **Auto Confirm User**.
-2. افتح **SQL Editor** ونفّذ (مع تغيير البريد والاسم):
+مثال: رقم المالك `0770 123 4567`.
+
+**1) حوّل الرقم إلى البريد الداخلي:** احذف الصفر الأول وأضف `964` في البداية، ثم `@phone.naeem-shops.app`:
+
+| الرقم كما تكتبه | البريد الداخلي |
+|---|---|
+| `0770 123 4567` | `9647701234567@phone.naeem-shops.app` |
+| `0780 555 6666` | `9647805556666@phone.naeem-shops.app` |
+
+(إن غيّرت `LOGIN_DOMAIN` فاستخدم نطاقك بعد `@`.)
+
+**2) أنشئ المستخدم في Supabase:** **Authentication ← Users ← Add user ← Create new user**:
+- Email: `9647701234567@phone.naeem-shops.app`
+- Password: كلمة سر قوية (8 أحرف على الأقل)
+- فعّل **Auto Confirm User** ← **Create user**
+
+**3) اجعله مالكاً:** من **SQL Editor** نفّذ (تكتب الرقم بأي صيغة، والدالة توحّده بنفسها):
 
 ```sql
-select public.make_owner('owner@shops.local', 'أبو أحمد');
+select public.make_owner('07701234567', 'أبو أحمد');
+-- إن غيّرت LOGIN_DOMAIN:  select public.make_owner('07701234567', 'أبو أحمد', 'users.yourdomain.com');
 ```
 
-3. الآن ادخل إلى البرنامج بهذا البريد (أو باسم المستخدم `owner` إن استخدمت النطاق `shops.local`) وكلمة السر.
-4. من **المستخدمون** أنشئ باقي الحسابات (مشرفين ومستخدمي محلات).
+إن لم يجد المستخدم، تظهر رسالة فيها **البريد الذي يجب إنشاؤه بالضبط**. أنشئه بذلك البريد ثم أعد التنفيذ.
+
+**4) ادخل إلى البرنامج:** اكتب رقم الهاتف `07701234567` وكلمة السر.
+
+**5) أنشئ باقي الحسابات من داخل البرنامج:** من **المستخدمون ← مستخدم جديد**: الاسم + رقم الهاتف + كلمة السر + الدور + المحلات. ومن نفس الشاشة يمكنك تغيير كلمة سر أي مستخدم، أو تغيير رقمه، أو تعطيل حسابه.
 
 > دالة `make_owner` لا يمكن مناداتها من الواجهة إطلاقاً، فقط من SQL Editor.
 
@@ -172,7 +209,7 @@ git push -u origin main
 |---|---|
 | `VITE_SUPABASE_URL` | رابط المشروع من Supabase |
 | `VITE_SUPABASE_ANON_KEY` | مفتاح anon public |
-| `VITE_LOGIN_DOMAIN` | `shops.local` (أو نفس قيمة LOGIN_DOMAIN في الدالة) |
+| `VITE_LOGIN_DOMAIN` | `phone.naeem-shops.app` (أو نفس قيمة LOGIN_DOMAIN في الدالة) |
 
 4. **Deploy site**. بعدها كل `git push` إلى `main` يُنشر تلقائياً.
 5. (اختياري) غيّر اسم الموقع من **Domain management**.
@@ -191,7 +228,7 @@ git push -u origin main
 |---|---|
 | `VITE_SUPABASE_URL` | رابط المشروع |
 | `VITE_SUPABASE_ANON_KEY` | مفتاح anon public |
-| `VITE_LOGIN_DOMAIN` | (اختياري) `shops.local` |
+| `VITE_LOGIN_DOMAIN` | (اختياري) `phone.naeem-shops.app` — نفس قيمة Netlify |
 
 بهذا تحصل على **APK debug** يعمل ويمكن تثبيته مباشرة.
 
@@ -248,6 +285,8 @@ git push origin v1.0.0
 | **supervisor (مشرف)** | المحلات التي يحددها المالك فقط، لكل محل: **عرض فقط** أو **عرض + تعديل**. التقرير الإجمالي فقط إذا فعّله المالك (ويشمل محلاته المسموحة). |
 | **shop_user (مستخدم محل)** | محل واحد فقط. لا يرى أي محل آخر ولا التقرير الإجمالي. |
 
+كل المستخدمين يدخلون **برقم الهاتف وكلمة السر**.
+
 - تعطيل حساب من شاشة المستخدمين يمنع الدخول فوراً، وحتى لو بقيت له جلسة مفتوحة تمنعه القاعدة من رؤية أي بيانات.
 - المصروف المشترك: مستخدم سومر كنج يستطيع إدخال مصروف مشترك، فيُسجَّل نصفه تلقائياً على اللفات (دون أن يرى بيانات اللفات).
 
@@ -263,6 +302,7 @@ git push origin v1.0.0
 - سطر الرأس **Category | Item | Item Qty | Total** يُكتشف بالنص، لذلك لا يهم ترتيب الأعمدة أو وجود أعمدة فارغة.
 - اسم القسم يُكتب في أول سطر من القسم فقط، والأسطر التالية تتبعه. المجموعة الأولى بلا اسم ← **بدون قسم**.
 - أسطر `Item = Total` مجاميع أقسام (لا تُحسب)، وسطر `Category = Total` المجموع الكلي (يُستخدم للتدقيق فقط).
+- التذييل `Total Discount` و`Total delivery charge` و`Grand Total` يُقرأ أينما كانت التسمية والقيمة.
 - **الإيراد المعتمد = مجموع مبالغ المواد** وليس Grand Total. الفرق مع Grand Total (والخصم وأجور التوصيل) يُعرض ويُحفظ كملاحظة فقط.
 - بعد المعاينة تكتب يدوياً **كم منه توصيل وكم آجل**، ثم احفظ يوماً يوماً أو **حفظ الكل**.
 - تفاصيل المواد (القسم، المادة، الكمية، المبلغ) تُحفظ لتقارير المبيعات حسب القسم والمادة.
@@ -285,8 +325,16 @@ git push origin v1.0.0
 ## الاختبارات
 
 ```bash
-npm test     # اختبارات قارئ تقرير الكاشير (Vitest)
+npm test     # Vitest: قارئ الكاشير (يشمل 3 ملفات حقيقية لسومر كنج) + توحيد رقم الهاتف
 ```
+
+ملفات الكاشير الحقيقية في `src/lib/excel/__fixtures__/`، والقيم المتوقعة مثبّتة في `cashier.fixtures.test.ts`:
+
+| اليوم | مجموع المواد | Grand Total | الفرق |
+|---|---|---|---|
+| 25/11/2026 | 2,792,750 | 2,792,750 | 0 |
+| 26/11/2026 | 3,898,000 | 3,902,000 | 4,000 |
+| 27/11/2026 | 3,926,500 | 3,922,500 | −4,000 |
 
 اختبارات القاعدة (RLS، القسمة المشتركة، الاستبدال، الاسترجاع، التقارير) على Postgres محلي فارغ:
 
@@ -304,6 +352,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run_local_tests.sh
 |---|---|
 | شاشة "الإعداد غير مكتمل" | متغيرات `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` غير موجودة في Netlify أو `.env.local`. بعد إضافتها أعد النشر (**Trigger deploy**). |
 | "الحساب غير مُعدّ بعد" عند الدخول | المستخدم موجود في Auth بدون ملف. للمالك الأول نفّذ `make_owner`، والباقون يُنشؤون من شاشة المستخدمين. |
-| خطأ عند إنشاء مستخدم باسم مستخدم | تأكد من نشر `admin-users`. إذا رفض Supabase البريد الوهمي، اضبط `LOGIN_DOMAIN` (في الدالة) و`VITE_LOGIN_DOMAIN` (في Netlify وGitHub) على نطاق تملكه مثل `users.example.com`. |
+| "رقم الهاتف أو كلمة السر غير صحيحة" والرقم صحيح | تأكد أن `VITE_LOGIN_DOMAIN` (Netlify/GitHub) يطابق `LOGIN_DOMAIN` (الدالة) والنطاق المستخدم عند إنشاء المالك. |
+| خطأ عند إنشاء مستخدم | تأكد من نشر `admin-users` بالـ CLI. "رقم الهاتف مسجّل" يعني أن الرقم مستخدم لحساب آخر. |
 | فشل بناء APK بخطأ الأسرار | أضف `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` في GitHub Secrets. |
 | ملف Excel لم يُقرأ | تأكد أنه تقرير **Sales By Menu Category By Item** وفيه سطر الرأس `Category / Item / Total`. يمكن اختيار التاريخ يدوياً إن لم يُعثر على سطر From. |

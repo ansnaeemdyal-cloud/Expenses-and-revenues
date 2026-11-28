@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
-import { UserPlus, KeyRound, Pencil, Trash2, ShieldCheck, Eye, PenLine } from 'lucide-react';
+import { UserPlus, KeyRound, Pencil, Trash2, ShieldCheck, Eye, PenLine, Phone } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useAsync } from '../hooks/useAsync';
 import { createUser, deleteUser, listUsers, setUserPassword, updateUser } from '../lib/api';
 import { errorMessage } from '../lib/errors';
 import { formatDateTime } from '../lib/dates';
-import { fieldErrors, userSchema } from '../lib/schemas';
-import { LOGIN_DOMAIN } from '../lib/supabase';
+import { fieldErrors, phoneField, userSchema } from '../lib/schemas';
+import { formatIraqiPhone, toLatinDigits } from '../lib/phone';
 import { Page } from '../components/Layout';
 import { ConfirmDialog, EmptyState, ErrorBox, Field, Modal, PageLoader, Spinner, Toggle } from '../components/ui';
 import type { ManagedUser, Role, ShopAccess } from '../types';
 
 const ROLE_LABELS: Record<Role, string> = { owner: 'مالك', supervisor: 'مشرف', shop_user: 'مستخدم محل' };
 
-function displayLogin(u: ManagedUser) {
-  return u.email?.endsWith(`@${LOGIN_DOMAIN}`) ? u.username : u.email ?? u.username;
+function displayPhone(u: ManagedUser) {
+  return u.phone ? formatIraqiPhone(u.phone) : 'بدون رقم (حساب ببريد)';
 }
 
 export default function UsersPage() {
@@ -71,8 +71,9 @@ export default function UsersPage() {
                     <span className={u.role === 'owner' ? 'badge-accent' : 'badge'}>{ROLE_LABELS[u.role]}</span>
                     {!u.active && <span className="badge border-loss/40 text-loss">معطّل</span>}
                   </div>
-                  <p className="truncate text-sm text-muted" dir="ltr" style={{ textAlign: 'right' }}>
-                    {displayLogin(u)}
+                  <p className="flex items-center gap-1.5 text-sm text-muted">
+                    <Phone className="icon-sm" />
+                    <span className="num">{displayPhone(u)}</span>
                   </p>
                 </div>
               </div>
@@ -141,7 +142,7 @@ function UserModal({ user, selfId, onClose, onSaved }: { user: ManagedUser | nul
   const { shops } = useAuth();
   const isNew = !user;
   const isSelf = user?.id === selfId;
-  const [login, setLogin] = useState('');
+  const [phone, setPhone] = useState(user?.phone ? formatIraqiPhone(user.phone) : '');
   const [fullName, setFullName] = useState(user?.full_name ?? '');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<Role>(user?.role ?? 'shop_user');
@@ -170,10 +171,14 @@ function UserModal({ user, selfId, onClose, onSaved }: { user: ManagedUser | nul
   const submit = async () => {
     const errs: Record<string, string> = {};
     if (isNew) {
-      const parsed = userSchema.safeParse({ login, full_name: fullName, password, role });
+      const parsed = userSchema.safeParse({ phone, full_name: fullName, password, role });
       if (!parsed.success) Object.assign(errs, fieldErrors(parsed.error));
-    } else if (!fullName.trim()) {
-      errs.full_name = 'الاسم مطلوب';
+    } else {
+      if (!fullName.trim()) errs.full_name = 'الاسم مطلوب';
+      if (phone.trim() || !user.phone) {
+        const p = phoneField.safeParse(phone);
+        if (!p.success) errs.phone = p.error.issues[0].message;
+      }
     }
     if (role !== 'owner' && access.length === 0) errs.shops = 'اختر محلاً واحداً على الأقل';
     setErrors(errs);
@@ -183,10 +188,10 @@ function UserModal({ user, selfId, onClose, onSaved }: { user: ManagedUser | nul
     try {
       const payload = { full_name: fullName.trim(), role, can_view_total: role === 'supervisor' && canViewTotal, shops: role === 'owner' ? [] : access };
       if (isNew) {
-        await createUser({ ...payload, login: login.trim(), password });
-        toast('تم إنشاء الحساب');
+        await createUser({ ...payload, phone: phone.trim(), password });
+        toast('تم إنشاء الحساب — يدخل المستخدم برقم هاتفه وكلمة السر');
       } else {
-        await updateUser(user.id, { ...payload, active });
+        await updateUser(user.id, { ...payload, active, phone: phone.trim() || undefined });
         toast('تم حفظ التعديلات');
       }
       onSaved();
@@ -215,15 +220,28 @@ function UserModal({ user, selfId, onClose, onSaved }: { user: ManagedUser | nul
       }
     >
       <div className="space-y-4">
-        {isNew && (
-          <Field label="اسم المستخدم (أو بريد إلكتروني)" error={errors.login} hint="أحرف إنجليزية وأرقام، مثال: ali أو somar1">
-            {(id) => (
-              <input id={id} className="input" dir="ltr" autoCapitalize="none" autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value)} />
-            )}
-          </Field>
-        )}
-        <Field label="الاسم الظاهر" error={errors.full_name}>
+        <Field label="الاسم" error={errors.full_name}>
           {(id) => <input id={id} className="input" value={fullName} maxLength={100} onChange={(e) => setFullName(e.target.value)} />}
+        </Field>
+        <Field
+          label="رقم الهاتف (يُستخدم للدخول)"
+          error={errors.phone}
+          hint={isNew ? 'رقم موبايل عراقي، مثال: 07701234567' : 'غيّره فقط إذا تغيّر رقم المستخدم'}
+        >
+          {(id) => (
+            <input
+              id={id}
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              className={`input num text-left ${errors.phone ? 'input-error' : ''}`}
+              placeholder="07XX XXX XXXX"
+              autoComplete="off"
+              maxLength={20}
+              value={phone}
+              onChange={(e) => setPhone(toLatinDigits(e.target.value))}
+            />
+          )}
         </Field>
         {isNew && (
           <Field label="كلمة السر" error={errors.password} hint="8 أحرف على الأقل">

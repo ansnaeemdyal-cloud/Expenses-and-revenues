@@ -3,7 +3,8 @@ import { Check, Palette, Type, Timer, KeyRound, Info } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { FONT_SIZES, THEMES, useSettings } from '../contexts/SettingsContext';
 import { useToast } from '../contexts/ToastContext';
-import { supabase, loginToEmail } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
+import { formatIraqiPhone } from '../lib/phone';
 import { errorMessage } from '../lib/errors';
 import { fieldErrors, passwordSchema } from '../lib/schemas';
 import { Page } from '../components/Layout';
@@ -78,7 +79,7 @@ export default function SettingsPage() {
           </select>
         </section>
 
-        <ChangePassword login={session?.user.email ?? profile?.username ?? ''} />
+        <ChangePassword email={session?.user.email ?? ''} />
 
         <section className="card text-sm text-muted">
           <h2 className="mb-2 flex items-center gap-2 font-extrabold text-fg">
@@ -88,7 +89,7 @@ export default function SettingsPage() {
             الاسم: <b className="text-fg">{profile?.full_name}</b>
           </p>
           <p>
-            اسم المستخدم: <b className="text-fg" dir="ltr">{profile?.username}</b>
+            رقم الهاتف: <b className="num text-fg">{profile?.phone ? formatIraqiPhone(profile.phone) : '—'}</b>
           </p>
           <p className="mt-2">الإصدار {__APP_VERSION__}</p>
         </section>
@@ -97,7 +98,7 @@ export default function SettingsPage() {
   );
 }
 
-function ChangePassword({ login }: { login: string }) {
+function ChangePassword({ email }: { email: string }) {
   const toast = useToast();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -116,7 +117,7 @@ function ChangePassword({ login }: { login: string }) {
     setBusy(true);
     try {
       // التحقق من كلمة السر الحالية أولاً
-      const { error: authErr } = await supabase.auth.signInWithPassword({ email: loginToEmail(login), password: current });
+      const { error: authErr } = await supabase.auth.signInWithPassword({ email, password: current });
       if (authErr) {
         setErrors({ current: 'كلمة السر الحالية غير صحيحة' });
         return;

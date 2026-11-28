@@ -24,7 +24,7 @@ jobs:
     env:
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-      VITE_LOGIN_DOMAIN: ${{ secrets.VITE_LOGIN_DOMAIN || 'shops.local' }}
+      VITE_LOGIN_DOMAIN: ${{ secrets.VITE_LOGIN_DOMAIN || 'phone.naeem-shops.app' }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
