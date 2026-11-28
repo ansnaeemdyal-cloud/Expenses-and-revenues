@@ -259,6 +259,25 @@ base64 -w 0 release.jks > release.jks.b64        # على macOS: base64 -i relea
 
 ---
 
+### (اختياري) نشر Supabase تلقائياً من GitHub
+
+الملف `.github/workflows/deploy-supabase.yml` يعمل عند كل push إلى `main` يغيّر شيئاً داخل `supabase/`، أو يدوياً من **Actions ← Deploy Supabase ← Run workflow**. ينفّذ ثلاث خطوات:
+1. `supabase link`
+2. `supabase db push` (يطبّق الـ migrations الجديدة فقط)
+3. `supabase functions deploy admin-users --use-api`
+
+أضف هذه الأسرار:
+
+| السر | من أين |
+|---|---|
+| `SUPABASE_ACCESS_TOKEN` | <https://supabase.com/dashboard/account/tokens> ← Generate new token |
+| `SUPABASE_PROJECT_REF` | الجزء قبل `.supabase.co` في رابط المشروع |
+| `SUPABASE_DB_PASSWORD` | كلمة سر قاعدة البيانات (Project Settings ← Database) |
+
+> الـ migrations مكتوبة بحيث يمكن إعادة تشغيلها بأمان. لذلك لا مشكلة إن كنت شغّلتها يدوياً من SQL Editor قبل تفعيل هذا النشر.
+
+---
+
 ## الخطوة 8: تنزيل الـ APK وتثبيته
 
 - **من أي build:** المستودع ← **Actions** ← اختر آخر تشغيل ناجح لـ **Build Android APK** ← في الأسفل قسم **Artifacts** ← نزّل الملف المضغوط وفكّه، ستجد `...-debug-N.apk` (و`...-release-N.apk` إن أضفت أسرار keystore).
