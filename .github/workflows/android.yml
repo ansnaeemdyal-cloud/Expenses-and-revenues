@@ -1,6 +1,7 @@
 name: Build Android APK
 
 # يعمل يدوياً فقط (لتوفير دقائق Actions): Actions ← Build Android APK ← Run workflow
+# الأسرار: VITE_SUPABASE_URL، VITE_SUPABASE_ANON_KEY، و APP_URL (اختياري: رابط Netlify للتحديث التلقائي)
 # يبني APK debug دائماً، وrelease موقّعاً إذا وُجدت أسرار keystore.
 # إذا كتبت اسم إصدار (مثل v1.0.0) عند التشغيل يُنشئ GitHub Release ويرفق ملفات الـ APK.
 #
@@ -29,6 +30,8 @@ jobs:
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
       VITE_LOGIN_DOMAIN: ${{ secrets.VITE_LOGIN_DOMAIN || 'phone.naeem-shops.app' }}
+      # رابط نسخة Netlify (اختياري): التطبيق يحمّل الواجهة منه فتصل التحديثات بدون APK جديد
+      APP_URL: ${{ secrets.APP_URL || vars.APP_URL }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v5
@@ -39,6 +42,24 @@ jobs:
             echo "::error::أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY في Settings > Secrets and variables > Actions"
             exit 1
           fi
+
+      - name: Validate VITE_SUPABASE_URL
+        run: |
+          # إزالة المسافات وعلامات التنصيص، و / واحدة في الآخر مقبولة
+          RAW="$(printf '%s' "$VITE_SUPABASE_URL" | tr -d "[:space:]\"'")"
+          TRIMMED="${RAW%/}"
+          ORIGIN="$(printf '%s' "$TRIMMED" | sed -E 's#^(https?://[^/?#]+).*$#\1#' | tr 'A-Z' 'a-z')"
+          if ! printf '%s' "$ORIGIN" | grep -Eq '^https://[a-z0-9]{20}\.supabase\.co$'; then
+            echo "::error title=VITE_SUPABASE_URL غير صحيح::يجب أن يكون بالشكل https://<project-ref>.supabase.co فقط (انسخه من Supabase > Project Settings > API > Project URL)"
+            exit 1
+          fi
+          if [ "$TRIMMED" != "$ORIGIN" ]; then
+            echo "::error title=VITE_SUPABASE_URL فيه مسار زائد::القيمة الحالية تحتوي مساراً بعد النطاق (مثل /rest/v1/). عدّل السر إلى: $ORIGIN"
+            exit 1
+          fi
+          echo "VITE_SUPABASE_URL=$ORIGIN" >> "$GITHUB_ENV"
+          echo "✓ VITE_SUPABASE_URL = $ORIGIN"
+          if [ -n "$APP_URL" ]; then echo "✓ APP_URL موجود: التطبيق سيحمّل الواجهة من Netlify"; else echo "APP_URL غير موجود: سيستخدم الملفات المضمّنة"; fi
 
       - uses: actions/setup-node@v5
         with:
@@ -64,12 +85,18 @@ jobs:
       - name: Build web app
         run: npm run build
 
+      - name: Prepare native config (APP_URL)
+        run: node scripts/prepare-android.mjs
+
       - name: Add Android platform
         run: npx cap add android
 
       - name: Set version and app icon
         run: |
-          VERSION_NAME=$(node -p "require('./package.json').version")
+          # رقم الإصدار: من اسم الإصدار المدخل (v1.2.0 => 1.2.0) أو من package.json
+          # (تنبيه التحديث داخل التطبيق يقارن هذا الرقم بأحدث Release)
+          TAG="${{ inputs.release_tag }}"
+          if [ -n "$TAG" ]; then VERSION_NAME="${TAG#v}"; else VERSION_NAME=$(node -p "require('./package.json').version"); fi
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"1.0\"/versionName \"${VERSION_NAME}\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle
@@ -82,7 +109,10 @@ jobs:
           done
 
       - name: Sync Capacitor
-        run: npx cap sync android
+        run: |
+          npx cap sync android
+          echo "--- capacitor.config.json داخل الـ APK:"
+          cat android/app/src/main/assets/capacitor.config.json
 
       - name: Build debug APK
         working-directory: android

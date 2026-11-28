@@ -11,6 +11,7 @@ import App from './App';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
+import { AppLockProvider } from './contexts/AppLockContext';
 
 const native = Capacitor.isNativePlatform();
 // داخل تطبيق Android نستخدم HashRouter (لا يوجد خادم لإعادة التوجيه)
@@ -27,7 +28,9 @@ createRoot(document.getElementById('root')!).render(
       <SettingsProvider>
         <ToastProvider>
           <AuthProvider>
-            <App />
+            <AppLockProvider>
+              <App />
+            </AppLockProvider>
           </AuthProvider>
         </ToastProvider>
       </SettingsProvider>

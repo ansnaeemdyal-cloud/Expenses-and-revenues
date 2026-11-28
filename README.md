@@ -45,11 +45,12 @@
 
 ```
 ├── .github/workflows/android.yml     # بناء APK يدوياً (debug + release موقّع اختياري)
+├── scripts/prepare-android.mjs       # يجهّز APP_URL قبل cap sync
 ├── .github/workflows/deploy-supabase.yml  # نشر migrations ودالة admin-users
 ├── capacitor.config.ts               # إعداد تطبيق Android
 ├── netlify.toml                      # البناء + إعادة توجيه SPA + ترويسات الأمان (CSP...)
 ├── index.html
-├── public/                           # الأيقونات (favicon + PWA)
+├── public/                           # الأيقونات (favicon + PWA) + offline.html لصفحة انقطاع الاتصال
 ├── scripts/generate-icons.mjs        # توليد أيقونات PNG من favicon.svg
 ├── supabase/
 │   ├── config.toml
@@ -208,12 +209,16 @@ git push -u origin main
 
 | المتغير | القيمة |
 |---|---|
-| `VITE_SUPABASE_URL` | رابط المشروع من Supabase |
+| `VITE_SUPABASE_URL` | رابط المشروع من Supabase **فقط**، مثل `https://abcd...xyz.supabase.co` (بدون `/rest/v1/` أو أي مسار) |
 | `VITE_SUPABASE_ANON_KEY` | مفتاح anon public |
 | `VITE_LOGIN_DOMAIN` | `phone.naeem-shops.app` (أو نفس قيمة LOGIN_DOMAIN في الدالة) |
 
-4. **Deploy site**. بعدها كل `git push` إلى `main` يُنشر تلقائياً.
-5. (اختياري) غيّر اسم الموقع من **Domain management**.
+4. **Deploy site**. بعدها كل `git push` إلى `main` يُنشر تلقائياً (البناء من `netlify.toml`).
+5. (اختياري) غيّر اسم الموقع من **Domain management**، وانسخ رابط الموقع النهائي (مثل `https://naeem-shops.netlify.app`). ستحتاجه كـ `APP_URL` لتطبيق Android.
+
+> ⚠️ عند استخدام `APP_URL` يحمّل تطبيق Android الواجهة من Netlify، **فيأخذ إعدادات Supabase من متغيرات Netlify هذه** وليس من أسرار GitHub. لذلك تأكد أنها صحيحة هنا.
+>
+> البرنامج يصحّح الرابط تلقائياً إن نُسخ مع مسار مثل `/rest/v1/` (كان هذا سبب الخطأ "Invalid path specified in request URL")، لكن الأفضل حفظه صحيحاً.
 
 **تثبيت كـ PWA:** افتح الموقع من الجوال ← قائمة المتصفح ← **إضافة إلى الشاشة الرئيسية**.
 
@@ -230,8 +235,36 @@ git push -u origin main
 | `VITE_SUPABASE_URL` | رابط المشروع |
 | `VITE_SUPABASE_ANON_KEY` | مفتاح anon public |
 | `VITE_LOGIN_DOMAIN` | (اختياري) `phone.naeem-shops.app` — نفس قيمة Netlify |
+| `APP_URL` | (موصى به) رابط موقعك على Netlify، مثل `https://naeem-shops.netlify.app` — انظر القسم التالي |
 
 بهذا تحصل على **APK debug** يعمل ويمكن تثبيته مباشرة.
+
+> الـ workflow يتحقق من `VITE_SUPABASE_URL` قبل البناء. إذا لم يكن بالشكل `https://<project-ref>.supabase.co`، أو كان فيه مسار زائد مثل `/rest/v1/`، يتوقف البناء برسالة تحدد القيمة الصحيحة التي يجب وضعها.
+
+### التحديث التلقائي عبر Netlify (`APP_URL`)
+
+1. انسخ رابط موقعك على Netlify (من الخطوة 6)، مثل `https://naeem-shops.netlify.app`.
+2. في GitHub: **Settings ← Secrets and variables ← Actions ← New repository secret** ← الاسم `APP_URL` والقيمة الرابط (يجب أن يبدأ بـ `https://`).
+3. ابنِ APK جديداً مرة واحدة (**Actions ← Build Android APK ← Run workflow**) وثبّته.
+
+بعدها:
+- **التطبيق يفتح نسخة Netlify مباشرة.** أي تعديل يُرفع إلى `main` يُنشر على Netlify ويصل للتطبيق عند فتحه التالي، **بدون APK جديد**.
+- **عند انقطاع الإنترنت** تظهر صفحة عربية "لا يوجد اتصال بالإنترنت" مع زر **إعادة المحاولة**. التطبيق يعيد المحاولة تلقائياً أيضاً عند عودة الاتصال.
+- **تسجيل الدخول والجلسة** يعملان كالمعتاد داخل التطبيق، والجلسة محفوظة مشفّرة على الهاتف.
+- **إذا لم تضع `APP_URL`**، يعمل التطبيق من الملفات المضمّنة كما كان (ويحتاج كل تحديث APK جديداً).
+
+**متى أحتاج APK جديداً رغم ذلك؟** فقط عند تغيير أشياء "أصلية" في التطبيق، مثل إضافة plugin جديد لـ Capacitor، أو تغيير الأيقونة أو `APP_URL` نفسه. عندها:
+- ابنِ الـ APK مع كتابة اسم إصدار أعلى (مثل `v1.1.0`) في خانة **release_tag**.
+- سيظهر للمستخدمين داخل التطبيق تنبيه **"يوجد تحديث جديد"** مع زر **تنزيل**. التنبيه يقارن رقم الإصدار المثبّت بأحدث Release على GitHub، ويعمل لأن المستودع عام.
+
+### الدخول بالبصمة (Android فقط)
+
+- بعد أول دخول برقم الهاتف وكلمة السر: **الإعدادات ← الدخول بالبصمة ← تفعيل** (يطلب البصمة للتأكيد).
+- عند فتح التطبيق، أو العودة إليه بعد 30 ثانية أو أكثر في الخلفية، يُطلب **البصمة أو قفل الهاتف** (PIN/نمط). ويوجد زر **استخدام كلمة السر** كبديل.
+- عند انتهاء مدة الخمول يُقفل التطبيق بالبصمة بدل تسجيل الخروج.
+- الجلسة محفوظة **مشفّرة بمفتاح في Android Keystore**.
+- **تسجيل الخروج يُلغي تفعيل البصمة**، ويجب تفعيلها من جديد بعد الدخول التالي.
+- في المتصفح لا يظهر هذا الخيار.
 
 **اختياري — APK release موقّع (للتوزيع الدائم والتحديث فوق النسخة القديمة):**
 
@@ -364,6 +397,8 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run_local_tests.sh
 
 | المشكلة | الحل |
 |---|---|
+| "Invalid path specified in request URL" | `VITE_SUPABASE_URL` محفوظ مع مسار (مثل `/rest/v1/`). البرنامج يصحّحه تلقائياً الآن. صحّح القيمة في Netlify وGitHub Secrets إلى `https://<ref>.supabase.co` فقط. |
+| التطبيق لا يتحدث بعد نشر تعديل | تأكد أن الـ APK مبني مع `APP_URL`، وأن نشر Netlify نجح. أغلق التطبيق تماماً وافتحه من جديد. |
 | شاشة "الإعداد غير مكتمل" | متغيرات `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` غير موجودة في Netlify أو `.env.local`. بعد إضافتها أعد النشر (**Trigger deploy**). |
 | "الحساب غير مُعدّ بعد" عند الدخول | المستخدم موجود في Auth بدون ملف. للمالك الأول نفّذ `make_owner`، والباقون يُنشؤون من شاشة المستخدمين. |
 | "رقم الهاتف أو كلمة السر غير صحيحة" والرقم صحيح | تأكد أن `VITE_LOGIN_DOMAIN` (Netlify/GitHub) يطابق `LOGIN_DOMAIN` (الدالة) والنطاق المستخدم عند إنشاء المالك. |

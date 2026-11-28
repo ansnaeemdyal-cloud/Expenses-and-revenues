@@ -4,6 +4,7 @@ import { phoneToLoginEmail, supabase } from '../lib/supabase';
 import { errorMessage } from '../lib/errors';
 import { useSettings } from './SettingsContext';
 import { touchLastActive } from '../hooks/useIdleLogout';
+import { disableBiometric } from '../lib/native/biometric';
 import type { Profile, Shop, ShopAccess } from '../types';
 
 interface AuthState {
@@ -25,6 +26,8 @@ interface Ctx extends AuthState {
   canEditShop: (shopId: number) => boolean;
   shopById: (shopId: number) => Shop | undefined;
   clearNotice: () => void;
+  /** الجلسة استُرجعت عند فتح التطبيق (وليست دخولاً جديداً) — تُستخدم لقفل البصمة */
+  restoredSession: boolean;
 }
 
 const AuthContext = createContext<Ctx | null>(null);
@@ -40,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     notice: null,
   });
   const loadedFor = useRef<string | null>(null);
+  const [restoredSession, setRestoredSession] = useState(false);
 
   const loadUser = useCallback(
     async (session: Session | null) => {
@@ -83,7 +87,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => loadUser(data.session));
+    supabase.auth.getSession().then(({ data }) => {
+      setRestoredSession(Boolean(data.session));
+      loadUser(data.session);
+    });
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
         loadUser(null);
@@ -101,11 +108,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     touchLastActive();
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw new Error(errorMessage(error));
+    setRestoredSession(false);
     setState((s) => ({ ...s, notice: null }));
   }, []);
 
   const signOut = useCallback(async (notice?: string) => {
+    // تسجيل الخروج يُلغي تفعيل البصمة
+    await disableBiometric().catch(() => undefined);
     await supabase.auth.signOut().catch(() => undefined);
+    setRestoredSession(false);
     loadedFor.current = null;
     setState({ loading: false, session: null, profile: null, shops: [], access: [], notice: notice ?? null });
   }, []);
@@ -127,8 +138,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       canEditShop: (id) => isOwner || state.access.some((a) => a.shop_id === id && a.can_edit),
       shopById: (id) => state.shops.find((s) => s.id === id),
       clearNotice: () => setState((s) => ({ ...s, notice: null })),
+      restoredSession,
     };
-  }, [state, signIn, signOut, refresh]);
+  }, [state, signIn, signOut, refresh, restoredSession]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

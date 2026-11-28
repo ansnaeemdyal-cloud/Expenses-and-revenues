@@ -54,13 +54,12 @@ export function useIdleLogout(enabled: boolean, minutes: number, onIdle: () => v
     };
 
     // عند فتح التطبيق بعد غياب طويل
-    if (Date.now() - lastActive() >= limit && localStorage.getItem(LAST_ACTIVE_KEY)) {
-      cb.current();
-      return;
-    }
+    const expired = Date.now() - lastActive() >= limit && localStorage.getItem(LAST_ACTIVE_KEY);
+    // نبدأ المراقبة دائماً (مهم عند القفل بالبصمة بدل الخروج)، ثم نطبّق انتهاء المدة إن وُجد
     markActive();
     EVENTS.forEach((e) => window.addEventListener(e, markActive, { passive: true }));
     document.addEventListener('visibilitychange', onVisible);
+    if (expired) cb.current();
     return () => {
       if (timer.current) window.clearTimeout(timer.current);
       EVENTS.forEach((e) => window.removeEventListener(e, markActive));

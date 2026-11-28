@@ -3,6 +3,8 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from './contexts/AuthContext';
 import { useSettings } from './contexts/SettingsContext';
+import { useAppLock } from './contexts/AppLockContext';
+import { UpdateBanner } from './components/UpdateBanner';
 import { useIdleLogout, clearLastActive } from './hooks/useIdleLogout';
 import { RequireAuth, RequireOwner, RequireShop, RequireTotal } from './components/Guards';
 import { PageLoader } from './components/ui';
@@ -53,17 +55,21 @@ function useAndroidBackButton() {
 export default function App() {
   const { session, profile, signOut } = useAuth();
   const { settings } = useSettings();
+  const { biometricEnabled, lockNow } = useAppLock();
   useAndroidBackButton();
 
   useIdleLogout(Boolean(session && profile), settings.idle_minutes, () => {
     clearLastActive();
-    signOut(`تم تسجيل الخروج تلقائياً بعد ${settings.idle_minutes} دقيقة من عدم الاستخدام`);
+    // مع البصمة: نقفل التطبيق بدل تسجيل الخروج (فتحه بالبصمة لاحقاً)
+    if (biometricEnabled) lockNow();
+    else signOut(`تم تسجيل الخروج تلقائياً بعد ${settings.idle_minutes} دقيقة من عدم الاستخدام`);
   });
 
   if (!isConfigured) return <NotConfigured />;
 
   return (
     <Suspense fallback={<PageLoader />}>
+      <UpdateBanner />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />

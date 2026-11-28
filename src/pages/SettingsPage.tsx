@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from 'react';
-import { Check, Palette, Type, Timer, KeyRound, Info } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Check, Palette, Type, Timer, KeyRound, Info, Fingerprint } from 'lucide-react';
+import { useAppLock } from '../contexts/AppLockContext';
+import { biometricPossible, biometricStatus, disableBiometric, enableBiometric } from '../lib/native/biometric';
 import { useAuth } from '../contexts/AuthContext';
 import { FONT_SIZES, THEMES, useSettings } from '../contexts/SettingsContext';
 import { useToast } from '../contexts/ToastContext';
@@ -8,7 +10,7 @@ import { formatIraqiPhone } from '../lib/phone';
 import { errorMessage } from '../lib/errors';
 import { fieldErrors, passwordSchema } from '../lib/schemas';
 import { Page } from '../components/Layout';
-import { Field, Segmented, Spinner } from '../components/ui';
+import { Field, Segmented, Spinner, Toggle } from '../components/ui';
 import type { FontSize } from '../types';
 
 const IDLE_OPTIONS = [5, 10, 15, 30, 60, 120];
@@ -78,6 +80,8 @@ export default function SettingsPage() {
             ))}
           </select>
         </section>
+
+        <BiometricSettings userId={profile?.id ?? ''} />
 
         <ChangePassword email={session?.user.email ?? ''} />
 
@@ -155,5 +159,56 @@ function ChangePassword({ email }: { email: string }) {
         {busy && <Spinner />} تغيير كلمة السر
       </button>
     </form>
+  );
+}
+
+/** الدخول بالبصمة — Android فقط (يُخفى في المتصفح) */
+function BiometricSettings({ userId }: { userId: string }) {
+  const toast = useToast();
+  const { biometricEnabled, refreshBiometric } = useAppLock();
+  const [status, setStatus] = useState<{ supported: boolean; message?: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (biometricPossible()) biometricStatus().then(setStatus);
+  }, []);
+
+  if (!biometricPossible() || !status) return null;
+
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    try {
+      if (on) {
+        const r = await enableBiometric(userId);
+        if (r === 'ok') toast('تم تفعيل الدخول بالبصمة');
+        else if (r === 'error') toast('تعذّر التحقق بالبصمة', 'error');
+      } else {
+        await disableBiometric();
+        toast('تم إلغاء الدخول بالبصمة', 'info');
+      }
+      await refreshBiometric();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="card space-y-3">
+      <h2 className="flex items-center gap-2 font-extrabold">
+        <Fingerprint className="icon text-accent" /> الدخول بالبصمة
+      </h2>
+      <Toggle
+        checked={biometricEnabled}
+        onChange={toggle}
+        disabled={busy || !status.supported}
+        label="فتح التطبيق بالبصمة أو قفل الهاتف"
+        description={
+          status.supported
+            ? 'عند فتح التطبيق يُطلب التحقق، مع إمكانية الدخول بكلمة السر بدلاً منه'
+            : status.message ?? 'غير متاح على هذا الجهاز'
+        }
+      />
+      <p className="text-xs text-muted">الجلسة محفوظة مشفّرة على الهاتف. تسجيل الخروج يُلغي التفعيل.</p>
+    </section>
   );
 }
