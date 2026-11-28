@@ -1,0 +1,419 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Plus, FileSpreadsheet, Trash2, Pencil, Link2, Wallet, Receipt, TrendingUp } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { useAsync } from '../hooks/useAsync';
+import { usePeriod } from '../hooks/usePeriod';
+import { deleteExpense, deleteRevenue, getShopPartner, listExpenses, listRevenues, reportShop } from '../lib/api';
+import { errorMessage } from '../lib/errors';
+import { formatDate, formatDateLong } from '../lib/dates';
+import { formatIQD, formatQty, formatNumber } from '../lib/format';
+import { shopReportToExcel } from '../lib/export/excel';
+import { shopSummaryText } from '../lib/summary';
+import { Page } from '../components/Layout';
+import { PeriodPicker } from '../components/PeriodPicker';
+import { ConfirmDialog, EmptyState, ErrorBox, NetLabel, NetValue, PageLoader, Segmented, StatCard } from '../components/ui';
+import { BarList, DailyChart, DonutChart } from '../components/Charts';
+import { ExportBar } from '../components/ExportBar';
+import { PrintableShopReport } from '../components/Printable';
+import type { Expense, Revenue, ShopReport } from '../types';
+
+type Tab = 'revenues' | 'expenses' | 'report';
+
+export default function ShopPage() {
+  const shopId = Number(useParams().shopId);
+  const { shopById, canEditShop } = useAuth();
+  const shop = shopById(shopId)!;
+  const canEdit = canEditShop(shopId);
+  const [params, setParams] = useSearchParams();
+  const tab = (params.get('tab') as Tab) || 'revenues';
+  const [period, setPeriod] = usePeriod('shop', 'month');
+
+  return (
+    <Page title={shop.name} backTo="/">
+      <div className="space-y-4">
+        <Segmented
+          value={tab}
+          onChange={(t) => setParams({ tab: t }, { replace: true })}
+          options={[
+            { value: 'revenues', label: 'الإيرادات' },
+            { value: 'expenses', label: 'المصاريف' },
+            { value: 'report', label: 'التقرير' },
+          ]}
+        />
+        <PeriodPicker value={period} onChange={setPeriod} />
+
+        {tab === 'revenues' && <RevenuesTab shopId={shopId} from={period.from} to={period.to} canEdit={canEdit} />}
+        {tab === 'expenses' && <ExpensesTab shopId={shopId} from={period.from} to={period.to} canEdit={canEdit} />}
+        {tab === 'report' && <ReportTab shopId={shopId} from={period.from} to={period.to} />}
+      </div>
+    </Page>
+  );
+}
+
+// ======================= الإيرادات =======================
+function RevenuesTab({ shopId, from, to, canEdit }: { shopId: number; from: string; to: string; canEdit: boolean }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const { data, error, loading, reload } = useAsync(() => listRevenues(shopId, from, to), [shopId, from, to]);
+  const [toDelete, setToDelete] = useState<Revenue | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const sum = (data ?? []).reduce(
+    (a, r) => ({ total: a.total + r.total, cash: a.cash + r.cash, delivery: a.delivery + r.delivery, credit: a.credit + r.credit }),
+    { total: 0, cash: 0, delivery: 0, credit: 0 },
+  );
+
+  const doDelete = async () => {
+    if (!toDelete) return;
+    setBusy(true);
+    try {
+      await deleteRevenue(toDelete.id);
+      toast('تم حذف الإيراد');
+      setToDelete(null);
+      reload();
+    } catch (e) {
+      toast(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {canEdit && (
+        <div className="grid grid-cols-2 gap-3">
+          <Link to={`/shop/${shopId}/revenue/new`} className="btn-primary">
+            <Plus className="icon" /> إيراد يدوي
+          </Link>
+          <Link to={`/shop/${shopId}/import`} className="btn-ghost">
+            <FileSpreadsheet className="icon text-profit" /> استيراد Excel
+          </Link>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatCard label="الإجمالي" value={formatIQD(sum.total)} tone="accent" />
+        <StatCard label="نقد" value={formatIQD(sum.cash)} />
+        <StatCard label="توصيل" value={formatIQD(sum.delivery)} />
+        <StatCard label="آجل" value={formatIQD(sum.credit)} />
+      </div>
+
+      {loading && !data ? (
+        <PageLoader />
+      ) : error ? (
+        <ErrorBox message={error} onRetry={reload} />
+      ) : !data?.length ? (
+        <EmptyState text="لا توجد إيرادات في هذه الفترة" />
+      ) : (
+        <ul className="space-y-2">
+          {data.map((r) => (
+            <li key={r.id} className="card !p-4 animate-fade-up">
+              <div className="flex items-start gap-3">
+                <button
+                  className="min-w-0 flex-1 text-start"
+                  onClick={() => canEdit && navigate(`/shop/${shopId}/revenue/${r.id}`)}
+                  disabled={!canEdit}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold">{formatDateLong(r.rev_date)}</span>
+                    {r.source === 'excel' && <span className="badge-accent">Excel</span>}
+                  </div>
+                  <div className="num mt-1 text-start text-xl font-extrabold text-gradient">{formatIQD(r.total)}</div>
+                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+                    <span>نقد: <b className="num text-fg">{formatNumber(r.cash)}</b></span>
+                    <span>توصيل: <b className="num text-fg">{formatNumber(r.delivery)}</b></span>
+                    <span>آجل: <b className="num text-fg">{formatNumber(r.credit)}</b></span>
+                  </div>
+                  {r.note && <p className="mt-1 line-clamp-2 text-sm text-muted">📝 {r.note}</p>}
+                </button>
+                {canEdit && (
+                  <div className="flex flex-col gap-1">
+                    <Link to={`/shop/${shopId}/revenue/${r.id}`} className="btn-icon hover:bg-fg/10" aria-label="تعديل">
+                      <Pencil className="icon-sm" />
+                    </Link>
+                    <button className="btn-icon text-loss hover:bg-loss/10" onClick={() => setToDelete(r)} aria-label="حذف">
+                      <Trash2 className="icon-sm" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        open={!!toDelete}
+        danger
+        busy={busy}
+        title="حذف الإيراد"
+        message={toDelete && <>هل تريد حذف إيراد يوم <b>{formatDate(toDelete.rev_date)}</b> بمبلغ <b className="num">{formatIQD(toDelete.total)}</b>؟ يمكن للمالك استرجاعه لاحقاً.</>}
+        confirmText="حذف"
+        onConfirm={doDelete}
+        onCancel={() => setToDelete(null)}
+      />
+    </div>
+  );
+}
+
+// ======================= المصاريف =======================
+function ExpensesTab({ shopId, from, to, canEdit }: { shopId: number; from: string; to: string; canEdit: boolean }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const { shopById } = useAuth();
+  const hasPartner = Boolean(shopById(shopId)?.share_partner_id);
+  const { data: partner } = useAsync(() => (hasPartner ? getShopPartner(shopId) : Promise.resolve(null)), [shopId, hasPartner]);
+  const { data, error, loading, reload } = useAsync(() => listExpenses(shopId, from, to), [shopId, from, to]);
+  const [toDelete, setToDelete] = useState<Expense | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const sum = (data ?? []).reduce(
+    (a, e) => ({
+      total: a.total + e.amount,
+      quick: a.quick + (e.kind === 'quick' ? e.amount : 0),
+      purchase: a.purchase + (e.kind === 'purchase' ? e.amount : 0),
+    }),
+    { total: 0, quick: 0, purchase: 0 },
+  );
+
+  const doDelete = async () => {
+    if (!toDelete) return;
+    setBusy(true);
+    try {
+      await deleteExpense(toDelete.id);
+      toast(toDelete.shared_group_id ? 'تم حذف المصروف من المحلين' : 'تم حذف المصروف');
+      setToDelete(null);
+      reload();
+    } catch (e) {
+      toast(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {canEdit && (
+        <div className="grid grid-cols-2 gap-3">
+          <Link to={`/shop/${shopId}/expense/new?kind=quick`} className="btn-primary">
+            <Plus className="icon" /> مصروف سريع
+          </Link>
+          <Link to={`/shop/${shopId}/expense/new?kind=purchase`} className="btn-ghost">
+            <Plus className="icon text-accent" /> مشتريات
+          </Link>
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-3">
+        <StatCard label="الإجمالي" value={formatIQD(sum.total)} tone="loss" />
+        <StatCard label="سريعة" value={formatIQD(sum.quick)} />
+        <StatCard label="مشتريات" value={formatIQD(sum.purchase)} />
+      </div>
+
+      {loading && !data ? (
+        <PageLoader />
+      ) : error ? (
+        <ErrorBox message={error} onRetry={reload} />
+      ) : !data?.length ? (
+        <EmptyState text="لا توجد مصاريف في هذه الفترة" />
+      ) : (
+        <ul className="space-y-2">
+          {data.map((e) => (
+            <li key={e.id} className="card !p-4 animate-fade-up">
+              <div className="flex items-start gap-3">
+                <button
+                  className="min-w-0 flex-1 text-start"
+                  onClick={() => canEdit && navigate(`/shop/${shopId}/expense/${e.id}`)}
+                  disabled={!canEdit}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-lg font-bold">{e.name}</span>
+                    <span className="badge">{e.kind === 'quick' ? 'سريع' : 'مشتريات'}</span>
+                    {e.shared_group_id && (
+                      <span className="badge-accent">
+                        <Link2 className="icon-sm" /> مشترك{partner ? ` مع ${partner.name}` : ''}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted">
+                    <span>{formatDate(e.exp_date)}</span>
+                    {e.kind === 'purchase' && e.quantity != null && (
+                      <span>
+                        <span className="num">{formatQty(e.quantity)}</span> {e.unit}
+                        {' · '}سعر الوحدة <span className="num">{formatNumber(e.amount / e.quantity)}</span>
+                      </span>
+                    )}
+                  </div>
+                  {e.note && <p className="mt-1 line-clamp-2 text-sm text-muted">📝 {e.note}</p>}
+                </button>
+                <div className="flex flex-col items-end gap-1">
+                  <span className="num whitespace-nowrap text-lg font-extrabold text-loss">{formatIQD(e.amount)}</span>
+                  {canEdit && (
+                    <div className="flex gap-1">
+                      <Link to={`/shop/${shopId}/expense/${e.id}`} className="btn-icon hover:bg-fg/10" aria-label="تعديل">
+                        <Pencil className="icon-sm" />
+                      </Link>
+                      <button className="btn-icon text-loss hover:bg-loss/10" onClick={() => setToDelete(e)} aria-label="حذف">
+                        <Trash2 className="icon-sm" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        open={!!toDelete}
+        danger
+        busy={busy}
+        title="حذف المصروف"
+        message={
+          toDelete && (
+            <>
+              هل تريد حذف <b>{toDelete.name}</b> بمبلغ <b className="num">{formatIQD(toDelete.amount)}</b>؟
+              {toDelete.shared_group_id && (
+                <p className="mt-2 text-accent">هذا مصروف مشترك — سيُحذف من المحلين معاً.</p>
+              )}
+            </>
+          )
+        }
+        confirmText="حذف"
+        onConfirm={doDelete}
+        onCancel={() => setToDelete(null)}
+      />
+    </div>
+  );
+}
+
+// ======================= التقرير =======================
+function ReportTab({ shopId, from, to }: { shopId: number; from: string; to: string }) {
+  const { data, error, loading, reload } = useAsync(() => reportShop(shopId, from, to), [shopId, from, to]);
+  if (loading && !data) return <PageLoader />;
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data) return null;
+  return <ShopReportView r={data} />;
+}
+
+export function ShopReportView({ r }: { r: ShopReport }) {
+  const [itemsView, setItemsView] = useState<'categories' | 'items'>('categories');
+  return (
+    <div className="space-y-4">
+      <ExportBar
+        baseName={`تقرير ${r.shop.name} ${r.from} - ${r.to}`}
+        printable={() => <PrintableShopReport r={r} />}
+        excel={() => shopReportToExcel(r)}
+        summary={() => shopSummaryText(r)}
+      />
+
+      <div className={`card shine text-center ${r.net >= 0 ? 'border-profit/40' : 'border-loss/40'}`}>
+        <div className="mb-1 text-sm font-bold text-muted">
+          <NetLabel value={r.net} />
+        </div>
+        <NetValue value={r.net} className="text-4xl" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatCard label="إجمالي الإيرادات" value={formatIQD(r.revenue.total)} tone="accent" icon={<Wallet className="icon-sm" />} sub={`${r.revenue.days} يوم مسجّل`} />
+        <StatCard label="نقد" value={formatIQD(r.revenue.cash)} />
+        <StatCard label="توصيل" value={formatIQD(r.revenue.delivery)} />
+        <StatCard label="آجل" value={formatIQD(r.revenue.credit)} />
+        <StatCard label="إجمالي المصاريف" value={formatIQD(r.expenses.total)} tone="loss" icon={<Receipt className="icon-sm" />} sub={`${r.expenses.count} حركة`} />
+        <StatCard label="مصاريف سريعة" value={formatIQD(r.expenses.quick)} />
+        <StatCard label="مشتريات" value={formatIQD(r.expenses.purchase)} />
+        <StatCard label="منها مشتركة" value={formatIQD(r.expenses.shared)} />
+      </div>
+
+      <div className="card">
+        <h3 className="mb-3 flex items-center gap-2 font-extrabold">
+          <TrendingUp className="icon text-accent" /> الرسم البياني اليومي
+        </h3>
+        <DailyChart data={r.daily} />
+      </div>
+
+      {r.top_expenses.length > 0 && (
+        <div className="card">
+          <h3 className="mb-3 font-extrabold">أعلى بنود الصرف</h3>
+          <BarList
+            rows={r.top_expenses.map((e) => ({
+              label: e.name,
+              value: e.amount,
+              sub: `${e.kind === 'quick' ? 'سريع' : 'مشتريات'} × ${e.count}`,
+            }))}
+          />
+        </div>
+      )}
+
+      <div className="card">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-extrabold">المبيعات من ملفات Excel</h3>
+          <Segmented
+            className="!p-0.5"
+            value={itemsView}
+            onChange={setItemsView}
+            options={[
+              { value: 'categories', label: 'حسب القسم' },
+              { value: 'items', label: 'حسب المادة' },
+            ]}
+          />
+        </div>
+        {r.categories.length === 0 ? (
+          <p className="py-6 text-center text-muted">لا توجد بيانات مواد لهذه الفترة (تظهر عند استيراد ملفات الكاشير).</p>
+        ) : itemsView === 'categories' ? (
+          <>
+            <DonutChart data={r.categories.map((c) => ({ name: c.category, value: c.amount }))} />
+            <div className="overflow-x-auto scrollbar-thin">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>القسم</th>
+                    <th>عدد المواد</th>
+                    <th>الكمية</th>
+                    <th>المبلغ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.categories.map((c) => (
+                    <tr key={c.category}>
+                      <td className="font-bold">{c.category}</td>
+                      <td className="num">{c.items}</td>
+                      <td className="num">{formatQty(c.qty)}</td>
+                      <td className="num">{formatIQD(c.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>المادة</th>
+                  <th>القسم</th>
+                  <th>الكمية</th>
+                  <th>المبلغ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.items.map((i, k) => (
+                  <tr key={k}>
+                    <td className="font-bold">{i.item}</td>
+                    <td className="text-muted">{i.category}</td>
+                    <td className="num">{formatQty(i.qty)}</td>
+                    <td className="num">{formatIQD(i.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

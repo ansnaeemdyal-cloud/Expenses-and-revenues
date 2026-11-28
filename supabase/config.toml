@@ -1,0 +1,12 @@
+# إعداد Supabase CLI (اختياري للتشغيل المحلي والنشر)
+project_id = "naeem-shops-finance"
+
+[auth]
+# التسجيل الذاتي مغلق: الحسابات يُنشئها المالك فقط
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+
+[functions.admin-users]
+verify_jwt = true

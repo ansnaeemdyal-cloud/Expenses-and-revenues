@@ -1,0 +1,343 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ===================== الثيمات ===================== */
+/* القيم بصيغة "R G B" لتعمل مع شفافية Tailwind */
+:root,
+[data-theme='gold'] {
+  --bg: 11 11 13;
+  --bg2: 32 26 10;
+  --fg: 245 241 230;
+  --muted: 168 160 140;
+  --accent: 212 175 55;
+  --accent2: 245 215 122;
+  --on-accent: 20 16 4;
+  --profit: 52 211 153;
+  --loss: 248 113 113;
+  --line: 255 255 255;
+  --glass: 255 255 255;
+  --glass-alpha: 0.055;
+  --glass-strong-alpha: 0.1;
+  --line-alpha: 0.12;
+  --blob1: 212 175 55;
+  --blob2: 120 80 10;
+  color-scheme: dark;
+}
+
+[data-theme='royal'] {
+  --bg: 18 8 34;
+  --bg2: 60 20 90;
+  --fg: 243 236 255;
+  --muted: 176 160 205;
+  --accent: 168 85 247;
+  --accent2: 232 121 249;
+  --on-accent: 255 255 255;
+  --profit: 74 222 128;
+  --loss: 251 113 133;
+  --line: 255 255 255;
+  --glass: 255 255 255;
+  --glass-alpha: 0.06;
+  --glass-strong-alpha: 0.11;
+  --line-alpha: 0.13;
+  --blob1: 168 85 247;
+  --blob2: 236 72 153;
+  color-scheme: dark;
+}
+
+[data-theme='night'] {
+  --bg: 6 13 36;
+  --bg2: 12 40 90;
+  --fg: 232 240 255;
+  --muted: 150 170 205;
+  --accent: 59 130 246;
+  --accent2: 56 189 248;
+  --on-accent: 255 255 255;
+  --profit: 52 211 153;
+  --loss: 248 113 113;
+  --line: 255 255 255;
+  --glass: 255 255 255;
+  --glass-alpha: 0.055;
+  --glass-strong-alpha: 0.1;
+  --line-alpha: 0.12;
+  --blob1: 59 130 246;
+  --blob2: 14 165 233;
+  color-scheme: dark;
+}
+
+[data-theme='emerald'] {
+  --bg: 3 26 21;
+  --bg2: 6 70 52;
+  --fg: 230 252 243;
+  --muted: 150 196 178;
+  --accent: 16 185 129;
+  --accent2: 110 231 183;
+  --on-accent: 2 30 22;
+  --profit: 74 222 128;
+  --loss: 252 129 129;
+  --line: 255 255 255;
+  --glass: 255 255 255;
+  --glass-alpha: 0.055;
+  --glass-strong-alpha: 0.1;
+  --line-alpha: 0.12;
+  --blob1: 16 185 129;
+  --blob2: 20 184 166;
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --bg: 243 241 234;
+  --bg2: 255 250 235;
+  --fg: 30 27 20;
+  --muted: 110 100 82;
+  --accent: 176 128 10;
+  --accent2: 214 166 40;
+  --on-accent: 255 255 255;
+  --profit: 5 150 105;
+  --loss: 220 38 38;
+  --line: 0 0 0;
+  --glass: 255 255 255;
+  --glass-alpha: 0.6;
+  --glass-strong-alpha: 0.82;
+  --line-alpha: 0.09;
+  --blob1: 234 179 8;
+  --blob2: 251 191 36;
+  color-scheme: light;
+}
+
+/* ===================== حجم الخط (كل شيء بالـ rem) ===================== */
+html[data-font='sm'] { font-size: 14px; }
+html[data-font='md'] { font-size: 16px; }
+html[data-font='lg'] { font-size: 19px; }
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply min-h-screen bg-bg font-sans text-fg antialiased;
+    background-image:
+      radial-gradient(60rem 40rem at 110% -10%, rgb(var(--blob1) / 0.18), transparent 60%),
+      radial-gradient(50rem 35rem at -20% 110%, rgb(var(--blob2) / 0.16), transparent 60%),
+      linear-gradient(160deg, rgb(var(--bg2) / 0.55), rgb(var(--bg)) 55%);
+    background-attachment: fixed;
+  }
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+  input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(var(--date-invert, 0.8));
+    cursor: pointer;
+  }
+  [data-theme='light'] input[type='date']::-webkit-calendar-picker-indicator {
+    --date-invert: 0;
+  }
+  ::selection {
+    background: rgb(var(--accent) / 0.35);
+  }
+}
+
+@layer components {
+  /* زجاج شفاف */
+  .glass {
+    background: linear-gradient(135deg, rgb(var(--glass) / calc(var(--glass-alpha) + 0.03)), rgb(var(--glass) / var(--glass-alpha)));
+    border: 1px solid rgb(var(--line) / var(--line-alpha));
+    box-shadow:
+      0 0.5rem 2rem rgb(0 0 0 / 0.22),
+      inset 0 1px 0 rgb(255 255 255 / 0.08);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+  .glass-strong {
+    background: rgb(var(--glass) / var(--glass-strong-alpha));
+    border: 1px solid rgb(var(--line) / calc(var(--line-alpha) + 0.04));
+    box-shadow: 0 0.75rem 2.5rem rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.1);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    backdrop-filter: blur(24px) saturate(150%);
+  }
+  [data-theme='light'] .glass,
+  [data-theme='light'] .glass-strong {
+    box-shadow: 0 0.5rem 2rem rgb(120 90 20 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.9);
+  }
+  .card {
+    @apply glass rounded-3xl p-4 sm:p-5;
+  }
+  /* حافة لامعة متدرجة */
+  .shine {
+    position: relative;
+    isolation: isolate;
+  }
+  .shine::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, rgb(var(--accent2) / 0.55), transparent 35%, transparent 65%, rgb(var(--accent) / 0.35));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  /* الأزرار */
+  .btn {
+    @apply inline-flex min-h-[2.75rem] select-none items-center justify-center gap-2 rounded-2xl px-4 py-2 text-base font-bold transition-all duration-200 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn text-onaccent shadow-glow;
+    background: linear-gradient(135deg, rgb(var(--accent2)), rgb(var(--accent)));
+  }
+  .btn-primary:hover {
+    filter: brightness(1.08);
+  }
+  .btn-ghost {
+    @apply btn glass text-fg hover:bg-fg/10;
+  }
+  .btn-danger {
+    @apply btn border border-loss/40 bg-loss/15 text-loss hover:bg-loss/25;
+  }
+  .btn-icon {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-all active:scale-95;
+  }
+
+  /* الحقول */
+  .field-label {
+    @apply mb-1.5 block text-sm font-bold text-muted;
+  }
+  .input {
+    @apply block min-h-[2.9rem] w-full rounded-2xl border px-4 py-2.5 text-base text-fg outline-none transition-all placeholder:text-muted/60;
+    background: rgb(var(--glass) / calc(var(--glass-alpha) + 0.02));
+    border-color: rgb(var(--line) / calc(var(--line-alpha) + 0.03));
+  }
+  .input:focus {
+    border-color: rgb(var(--accent) / 0.8);
+    box-shadow: 0 0 0 4px rgb(var(--accent) / 0.15);
+  }
+  .input-error {
+    border-color: rgb(var(--loss) / 0.8) !important;
+  }
+  .field-error {
+    @apply mt-1 text-sm text-loss;
+  }
+  select.input {
+    @apply appearance-none pl-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: left 0.85rem center;
+    background-size: 1.1rem;
+  }
+  select.input option {
+    background: rgb(var(--bg));
+    color: rgb(var(--fg));
+  }
+
+  /* الشارات */
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold;
+    border-color: rgb(var(--line) / calc(var(--line-alpha) + 0.03));
+    background: rgb(var(--glass) / var(--glass-alpha));
+  }
+  .badge-accent {
+    @apply badge border-accent/40 bg-accent/15 text-accent2;
+  }
+  [data-theme='light'] .badge-accent {
+    @apply text-accent;
+  }
+
+  /* التبويبات / الأزرار المقسمة */
+  .seg {
+    @apply glass flex gap-1 rounded-2xl p-1;
+  }
+  .seg-item {
+    @apply flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-center text-sm font-bold text-muted transition-all;
+  }
+  .seg-item[aria-selected='true'] {
+    @apply text-onaccent shadow-glow;
+    background: linear-gradient(135deg, rgb(var(--accent2)), rgb(var(--accent)));
+  }
+
+  /* الجداول */
+  .table {
+    @apply w-full border-collapse text-sm;
+  }
+  .table th {
+    @apply whitespace-nowrap border-b px-3 py-2.5 text-start font-bold text-muted;
+    border-color: rgb(var(--line) / var(--line-alpha));
+  }
+  .table td {
+    @apply border-b px-3 py-2.5;
+    border-color: rgb(var(--line) / calc(var(--line-alpha) * 0.6));
+  }
+  .table tbody tr:hover {
+    background: rgb(var(--glass) / var(--glass-alpha));
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  .icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .icon-sm {
+    width: 1rem;
+    height: 1rem;
+  }
+  .icon-lg {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+
+  .text-gradient {
+    background: linear-gradient(135deg, rgb(var(--accent2)), rgb(var(--accent)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+@layer utilities {
+  .safe-top {
+    padding-top: env(safe-area-inset-top);
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    height: 6px;
+    width: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: rgb(var(--line) / 0.2);
+    border-radius: 9999px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* إصلاح Recharts داخل واجهة RTL */
+.recharts-wrapper,
+.recharts-surface {
+  direction: ltr;
+}
+.recharts-default-tooltip {
+  direction: rtl;
+  text-align: right;
+}
