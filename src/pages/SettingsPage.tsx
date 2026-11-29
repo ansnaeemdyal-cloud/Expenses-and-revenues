@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Palette, Type, Timer, KeyRound, Info, Fingerprint } from 'lucide-react';
 import { useAppLock } from '../contexts/AppLockContext';
+import { isNative } from '../lib/native/platform';
 import { AppUpdateAdmin } from '../components/AppUpdateAdmin';
 import { biometricPossible, biometricStatus, disableBiometric, enableBiometric } from '../lib/native/biometric';
 import { useAuth } from '../contexts/AuthContext';
@@ -69,18 +70,22 @@ export default function SettingsPage() {
           <p className="text-sm text-muted">يتغير معه حجم كل عناصر البرنامج: النصوص والأزرار والجداول والأيقونات.</p>
         </section>
 
-        <section className="card space-y-3">
-          <h2 className="flex items-center gap-2 font-extrabold">
-            <Timer className="icon text-accent" /> الخروج التلقائي عند عدم الاستخدام
-          </h2>
-          <select className="input" value={settings.idle_minutes} onChange={(e) => save({ idle_minutes: Number(e.target.value) })}>
-            {IDLE_OPTIONS.map((m) => (
-              <option key={m} value={m}>
-                بعد {m} دقيقة
-              </option>
-            ))}
-          </select>
-        </section>
+        {/* في تطبيق الجوال لا يوجد خروج تلقائي، فيُخفى هذا الخيار */}
+        {!isNative && (
+          <section className="card space-y-3">
+            <h2 className="flex items-center gap-2 font-extrabold">
+              <Timer className="icon text-accent" /> الخروج التلقائي عند عدم الاستخدام (الموقع)
+            </h2>
+            <select className="input" value={settings.idle_minutes} onChange={(e) => save({ idle_minutes: Number(e.target.value) })}>
+              {IDLE_OPTIONS.map((m) => (
+                <option key={m} value={m}>
+                  بعد {m} دقيقة
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted">ينطبق على الموقع فقط. تطبيق الجوال يبقى مسجّلاً الدخول.</p>
+          </section>
+        )}
 
         <BiometricSettings userId={profile?.id ?? ''} />
 

@@ -155,7 +155,7 @@ export default function LoginPage() {
             دخول
           </button>
         </form>
-        <p className="mt-6 text-center text-xs text-muted">الحسابات يُنشئها المالك فقط</p>
+        <p className="mt-6 text-center text-xs text-muted">الحسابات يُنشئها الأدمن فقط</p>
       </div>
     </div>
   );

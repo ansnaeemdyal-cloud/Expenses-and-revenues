@@ -9,6 +9,7 @@ import { useIdleLogout, clearLastActive } from './hooks/useIdleLogout';
 import { RequireAuth, RequireAdmin, RequireShop, RequireTotal } from './components/Guards';
 import { PageLoader } from './components/ui';
 import { isConfigured, supabaseConfig } from './lib/supabase';
+import { isNative } from './lib/native/platform';
 import LoginPage from './pages/LoginPage';
 import HomePage from './pages/HomePage';
 
@@ -67,7 +68,9 @@ export default function App() {
   const { biometricEnabled, lockNow } = useAppLock();
   useAndroidBackButton();
 
-  useIdleLogout(Boolean(session && profile), settings.idle_minutes, () => {
+  // الخروج التلقائي عند الخمول في الموقع فقط؛ تطبيق الجوال يبقى مسجّلاً
+  // (وحمايته بالبصمة اختيارية من الإعدادات)
+  useIdleLogout(!isNative && Boolean(session && profile), settings.idle_minutes, () => {
     clearLastActive();
     // مع البصمة: نقفل التطبيق بدل تسجيل الخروج (فتحه بالبصمة لاحقاً)
     if (biometricEnabled) lockNow();
