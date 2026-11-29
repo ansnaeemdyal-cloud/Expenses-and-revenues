@@ -1,5 +1,5 @@
 // =====================================================================
-// Edge Function: admin-users — إدارة المستخدمين (للمالك فقط)
+// Edge Function: admin-users — إدارة المستخدمين (للأدمن فقط)
 // مفتاح service_role يُقرأ من متغيرات بيئة الدالة فقط ولا يصل للواجهة أبداً.
 // الأوامر: list | create | update | set_password | delete
 // الدخول برقم الهاتف: الرقم الموحّد 964XXXXXXXXXX يُخزَّن داخلياً كبريد 964XXXXXXXXXX@LOGIN_DOMAIN
@@ -33,8 +33,12 @@ const LOGIN_DOMAIN = (Deno.env.get('LOGIN_DOMAIN') || DEFAULT_LOGIN_DOMAIN).trim
 // أصول مسموحة لـ CORS (مفصولة بفواصل). الافتراضي * لأن الحماية بالتوكن وليست بالكوكيز
 const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ?? '*').split(',').map((s) => s.trim());
 
-type Role = 'owner' | 'supervisor' | 'shop_user';
-const ROLES: Role[] = ['owner', 'supervisor', 'shop_user'];
+// admin: كل الصلاحيات وإدارة النظام — owner (المالك): يرى ويعدّل بيانات كل المحلات بدون إدارة النظام
+type Role = 'admin' | 'owner' | 'supervisor' | 'shop_user';
+const ROLES: Role[] = ['admin', 'owner', 'supervisor', 'shop_user'];
+
+/** الأدمن والمالك يريان كل المحلات فلا تُحدَّد لهما محلات */
+const ALL_SHOPS = (r: Role) => r === 'admin' || r === 'owner';
 
 interface ShopAccess {
   shop_id: number;
@@ -92,7 +96,7 @@ function role(v: unknown): Role {
 }
 
 function shops(v: unknown, r: Role): ShopAccess[] {
-  if (r === 'owner') return [];
+  if (ALL_SHOPS(r)) return [];
   if (!Array.isArray(v)) throw new HttpError(400, 'قائمة المحلات مطلوبة');
   const out: ShopAccess[] = [];
   const seen = new Set<number>();
@@ -169,13 +173,13 @@ Deno.serve(async (req) => {
     const { data: userData, error: userErr } = await admin.auth.getUser(token);
     if (userErr || !userData.user) throw new HttpError(401, 'جلسة غير صالحة، سجّل الدخول من جديد');
 
-    // 2) التأكد أنه owner فعّال
+    // 2) التأكد أنه أدمن فعّال
     const { data: caller } = await admin
       .from('profiles')
       .select('id, full_name, role, active')
       .eq('id', userData.user.id)
       .maybeSingle();
-    if (!caller || !caller.active || caller.role !== 'owner') throw new HttpError(403, 'هذه العملية للمالك فقط');
+    if (!caller || !caller.active || caller.role !== 'admin') throw new HttpError(403, 'هذه العملية للأدمن فقط');
     const actor = { id: caller.id as string, name: caller.full_name as string };
 
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
@@ -214,7 +218,7 @@ Deno.serve(async (req) => {
         const pw = password(body.password);
         const r = role(body.role);
         const list = shops(body.shops, r);
-        const canViewTotal = r === 'owner' ? true : r === 'supervisor' ? Boolean(body.can_view_total) : false;
+        const canViewTotal = ALL_SHOPS(r) ? true : r === 'supervisor' ? Boolean(body.can_view_total) : false;
 
         await assertPhoneFree(admin, phone);
 
@@ -259,12 +263,12 @@ Deno.serve(async (req) => {
         if (!before) throw new HttpError(404, 'المستخدم غير موجود');
         const r = role(body.role);
         const active = body.active === undefined ? before.active : Boolean(body.active);
-        if (uid === actor.id && (r !== 'owner' || !active)) {
-          throw new HttpError(400, 'لا يمكنك إلغاء صلاحية المالك أو تعطيل حسابك بنفسك');
+        if (uid === actor.id && (r !== 'admin' || !active)) {
+          throw new HttpError(400, 'لا يمكنك إلغاء صلاحية الأدمن عن حسابك أو تعطيله بنفسك');
         }
         const list = shops(body.shops, r);
         const fullName = body.full_name === undefined ? before.full_name : str(body.full_name, 'الاسم', 1, 100);
-        const canViewTotal = r === 'owner' ? true : r === 'supervisor' ? Boolean(body.can_view_total) : false;
+        const canViewTotal = ALL_SHOPS(r) ? true : r === 'supervisor' ? Boolean(body.can_view_total) : false;
 
         // تغيير رقم الهاتف (اختياري): يتغير بريد الدخول الداخلي معه
         let phone: string | null = before.phone ?? null;

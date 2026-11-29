@@ -6,7 +6,7 @@ import { useSettings } from './contexts/SettingsContext';
 import { useAppLock } from './contexts/AppLockContext';
 import { AppUpdateGate } from './components/AppUpdateGate';
 import { useIdleLogout, clearLastActive } from './hooks/useIdleLogout';
-import { RequireAuth, RequireOwner, RequireShop, RequireTotal } from './components/Guards';
+import { RequireAuth, RequireAdmin, RequireShop, RequireTotal } from './components/Guards';
 import { PageLoader } from './components/ui';
 import { isConfigured, supabaseConfig } from './lib/supabase';
 import LoginPage from './pages/LoginPage';
@@ -90,9 +90,9 @@ export default function App() {
         <Route path="/shop/:shopId/expense/:id" element={<RequireAuth><RequireShop edit><ExpenseFormPage /></RequireShop></RequireAuth>} />
         <Route path="/shop/:shopId/suppliers/:supplierId" element={<RequireAuth><RequireShop><SupplierStatementPage /></RequireShop></RequireAuth>} />
         <Route path="/overall" element={<RequireAuth><RequireTotal><OverallReportPage /></RequireTotal></RequireAuth>} />
-        <Route path="/users" element={<RequireAuth><RequireOwner><UsersPage /></RequireOwner></RequireAuth>} />
-        <Route path="/audit" element={<RequireAuth><RequireOwner><AuditLogPage /></RequireOwner></RequireAuth>} />
-        <Route path="/trash" element={<RequireAuth><RequireOwner><TrashPage /></RequireOwner></RequireAuth>} />
+        <Route path="/users" element={<RequireAuth><RequireAdmin><UsersPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/audit" element={<RequireAuth><RequireAdmin><AuditLogPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/trash" element={<RequireAuth><RequireAdmin><TrashPage /></RequireAdmin></RequireAuth>} />
         <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

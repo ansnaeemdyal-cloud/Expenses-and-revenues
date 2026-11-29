@@ -18,7 +18,7 @@ const IDLE_OPTIONS = [5, 10, 15, 30, 60, 120];
 
 export default function SettingsPage() {
   const { settings, update } = useSettings();
-  const { profile, session, isOwner } = useAuth();
+  const { profile, session, isAdmin } = useAuth();
   const toast = useToast();
 
   const save = async (patch: Parameters<typeof update>[0]) => {
@@ -84,7 +84,7 @@ export default function SettingsPage() {
 
         <BiometricSettings userId={profile?.id ?? ''} />
 
-        {isOwner && <AppUpdateAdmin />}
+        {isAdmin && <AppUpdateAdmin />}
 
         <ChangePassword email={session?.user.email ?? ''} />
 

@@ -22,9 +22,9 @@ function Denied() {
   );
 }
 
-export function RequireOwner({ children }: { children: ReactNode }) {
-  const { isOwner } = useAuth();
-  return isOwner ? <>{children}</> : <Denied />;
+export function RequireAdmin({ children }: { children: ReactNode }) {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <>{children}</> : <Denied />;
 }
 
 export function RequireTotal({ children }: { children: ReactNode }) {

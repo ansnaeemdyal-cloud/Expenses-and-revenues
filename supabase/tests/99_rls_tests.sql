@@ -20,7 +20,7 @@ do $$ begin
   assert public.normalize_iraqi_phone('abc') is null;
 end $$;
 select public.make_owner('٠٧٧٠ ١٢٣ ٤٥٦٧', 'الوالد');
-do $$ begin assert (select phone from public.profiles where role = 'owner') = '9647701234567', 'owner phone'; end $$;
+do $$ begin assert (select phone from public.profiles where role = 'admin') = '9647701234567', 'admin phone'; end $$;
 -- منع تكرار الرقم
 do $$ begin
   begin
@@ -192,5 +192,32 @@ reset role;
 do $$ begin
   assert (select min_version_code from public.app_config) = 10, 'shop user cannot update config';
   assert (select count(*) from public.audit_log where table_name in ('supplier_payments','suppliers','app_config')) >= 5, 'audited';
+end $$;
+
+-- ======================= دور المالك (يرى ويعدّل البيانات، بدون إدارة النظام) =======================
+insert into auth.users values ('00000000-0000-0000-0000-000000000004','9647801112222@phone.naeem-shops.app');
+insert into public.profiles (id, username, full_name, role, phone) values ('00000000-0000-0000-0000-000000000004','9647801112222','المالك','owner','9647801112222');
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000004');
+do $$ begin
+  assert (select count(*) from public.shops) = 5, 'owner sees all shops';
+  assert public.can_view_total(), 'owner sees total';
+  assert not public.is_admin() and not public.is_owner(), 'owner is not admin';
+  assert (select count(*) from public.audit_log) = 0, 'owner cannot read audit';
+  assert (select count(*) from public.profiles) = 1, 'owner sees only own profile';
+end $$;
+select public.save_revenue(5, '2025-11-28', 777, 0, 0);          -- يعدّل أي محل
+select public.save_expense(null, 4, '2025-11-28', 'quick', 'غاز', null, null, 100, null);
+select public.report_overall('2025-11-01', '2025-11-30') is not null;
+select pg_temp.expect_error($q$select public.restore_revenue(gen_random_uuid())$q$, 'FORBIDDEN');
+select pg_temp.expect_error($q$select public.restore_supplier_payment(gen_random_uuid())$q$, 'FORBIDDEN');
+update public.shops set opening_debit = 1 where id = 5;            -- RLS: لا يتغير شيء
+update public.app_config set min_version_code = 0;                -- RLS: لا يتغير شيء
+select pg_temp.expect_error($q$insert into storage.objects (bucket_id, name) values ('apk', 'x.apk')$q$, '%row-level security%');
+reset role;
+do $$ begin
+  assert (select opening_debit from public.shops where id = 5) = 0, 'owner cannot set opening';
+  assert (select min_version_code from public.app_config) = 10, 'owner cannot change app config';
+  assert (select count(*) from public.revenues where shop_id = 5 and rev_date = '2025-11-28') = 1, 'owner edited shop 5';
 end $$;
 \echo ALL TESTS PASSED

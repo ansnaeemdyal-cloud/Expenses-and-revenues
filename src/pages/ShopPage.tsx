@@ -26,7 +26,7 @@ type Tab = 'revenues' | 'expenses' | 'report' | 'suppliers';
 
 export default function ShopPage() {
   const shopId = Number(useParams().shopId);
-  const { shopById, canEditShop, isOwner } = useAuth();
+  const { shopById, canEditShop, isAdmin } = useAuth();
   const shop = shopById(shopId)!;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const canEdit = canEditShop(shopId);
@@ -39,7 +39,7 @@ export default function ShopPage() {
       title={shop.name}
       backTo="/"
       actions={
-        isOwner ? (
+        isAdmin ? (
           <button className="btn-icon hover:bg-fg/10" onClick={() => setSettingsOpen(true)} aria-label="إعدادات المحل" title="إعدادات المحل (الرصيد الافتتاحي)">
             <SlidersHorizontal className="icon" />
           </button>
