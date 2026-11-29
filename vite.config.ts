@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
+import type { Plugin } from 'vite';
+import { checkSupabaseConfig } from './src/lib/env';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
@@ -13,6 +15,27 @@ function githubRepo(): string {
   return m ? `${m[1]}/${m[2]}` : '';
 }
 
+/**
+ * يمنع نشر بناء بإعدادات Supabase خاطئة (قيمة توضيحية مثل PROJECT_REF، رابط بمسار، مفتاح سرّي...).
+ * يعمل فقط على Netlify و GitHub Actions، ويُبقي النسخة المنشورة السابقة بدل نشر نسخة لا تستطيع الدخول.
+ */
+function supabaseConfigGuard(): Plugin {
+  return {
+    name: 'supabase-config-guard',
+    apply: 'build',
+    configResolved(config) {
+      if (!process.env.NETLIFY && !process.env.CI) return;
+      const r = checkSupabaseConfig(config.env.VITE_SUPABASE_URL, config.env.VITE_SUPABASE_ANON_KEY);
+      if (r.ok) {
+        console.log(`✓ Supabase: ${r.host} (key ${r.keyPrefix}…, ${r.keyType})`);
+        return;
+      }
+      const where = process.env.NETLIFY ? 'Netlify > Site configuration > Environment variables' : 'GitHub > Settings > Secrets and variables > Actions';
+      throw new Error(`\n\n✗ إعدادات Supabase غير صحيحة (عدّلها في ${where} ثم أعد النشر):\n  - ${r.problems.join('\n  - ')}\n`);
+    },
+  };
+}
+
 export default defineConfig({
   // مسار مطلق: يعمل مع الروابط العميقة على Netlify، وCapacitor يخدم الملفات من الجذر أيضاً
   base: '/',
@@ -21,6 +44,7 @@ export default defineConfig({
     __GITHUB_REPO__: JSON.stringify(githubRepo()),
   },
   plugins: [
+    supabaseConfigGuard(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',

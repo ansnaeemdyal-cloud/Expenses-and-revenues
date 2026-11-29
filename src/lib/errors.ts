@@ -17,8 +17,24 @@ const MESSAGES: Record<string, string> = {
   INVALID_RANGE: 'تاريخ البداية بعد تاريخ النهاية',
   'Invalid login credentials': 'رقم الهاتف أو كلمة السر غير صحيحة',
   'User is banned': 'هذا الحساب معطّل، راجع المالك',
-  'Failed to fetch': 'تعذر الاتصال بالخادم، تحقق من الإنترنت',
+  'Invalid path specified in request URL': 'رابط Supabase غير صحيح (فيه مسار زائد مثل /rest/v1/)',
+  'Invalid API key': 'مفتاح Supabase غير صحيح (VITE_SUPABASE_ANON_KEY)',
+  'No API key found': 'مفتاح Supabase غير موجود في الطلب',
+  'Failed to fetch': 'تعذر الاتصال بخادم Supabase — تحقق من الإنترنت ومن رابط Supabase',
+  'Load failed': 'تعذر الاتصال بخادم Supabase — تحقق من الإنترنت ومن رابط Supabase',
+  'NetworkError': 'تعذر الاتصال بخادم Supabase — تحقق من الإنترنت ومن رابط Supabase',
 };
+
+/** نص الخطأ الأصلي كما جاء من Supabase/المتصفح (للتشخيص) */
+export function rawErrorText(err: unknown): string {
+  if (!err) return '';
+  if (typeof err === 'string') return err;
+  const e = err as { name?: string; message?: string; status?: number; code?: string };
+  const parts = [e.name && e.name !== 'Error' ? e.name : '', e.message ?? String(err)];
+  if (e.status) parts.push(`(HTTP ${e.status})`);
+  if (e.code) parts.push(`[${e.code}]`);
+  return parts.filter(Boolean).join(' ');
+}
 
 export function isDuplicateDay(err: unknown): boolean {
   return typeof err === 'object' && err !== null && String((err as { message?: string }).message).includes('DUPLICATE_DAY');

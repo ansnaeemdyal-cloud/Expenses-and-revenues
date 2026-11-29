@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { phoneToLoginEmail, supabase } from '../lib/supabase';
-import { errorMessage } from '../lib/errors';
+import { errorMessage, rawErrorText } from '../lib/errors';
 import { useSettings } from './SettingsContext';
 import { touchLastActive } from '../hooks/useIdleLogout';
 import { disableBiometric } from '../lib/native/biometric';
@@ -107,7 +107,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const email = phoneToLoginEmail(phone); // يرمي رسالة عربية إن كان الرقم غير صحيح
     touchLastActive();
     const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw new Error(errorMessage(error));
+    if (error) {
+      // رسالة عربية للمستخدم + النص الأصلي للتشخيص
+      throw Object.assign(new Error(errorMessage(error)), { raw: rawErrorText(error) });
+    }
     setRestoredSession(false);
     setState((s) => ({ ...s, notice: null }));
   }, []);

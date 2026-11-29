@@ -6,4 +6,6 @@ project_id = "naeem-shops-finance"
 enable_signup = false
 
 [functions.admin-users]
-verify_jwt = true
+# الدالة تتحقق بنفسها من توكن المستخدم عبر auth.getUser ثم من أنه owner فعّال.
+# false حتى تعمل مع مفاتيح API الجديدة (sb_publishable) ومفاتيح توقيع JWT الجديدة.
+verify_jwt = false

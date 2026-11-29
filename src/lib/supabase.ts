@@ -1,13 +1,15 @@
 import { createClient } from '@supabase/supabase-js';
 import { DEFAULT_LOGIN_DOMAIN, normalizeIraqiPhone, phoneToEmail } from './phone';
-import { normalizeSupabaseUrl } from './env';
+import { checkSupabaseConfig } from './env';
 import { authStorage } from './native/secureStorage';
 
-// يُصحَّح تلقائياً إن نُسخ الرابط مع /rest/v1/ أو / زائدة (يسبب "Invalid path specified in request URL")
-const url = normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL);
+// فحص الإعداد مرة واحدة: الرابط يُصحَّح تلقائياً إن نُسخ مع /rest/v1/ أو / زائدة
+// (كان يسبب "Invalid path specified in request URL")، وتُكشف القيم التوضيحية مثل PROJECT_REF
+export const supabaseConfig = checkSupabaseConfig(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
+const url = supabaseConfig.url;
 const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
 
-export const isConfigured = Boolean(url && anonKey);
+export const isConfigured = !supabaseConfig.blocking;
 
 // فقط الرابط والمفتاح العام (anon) — كل الحماية عبر RLS في القاعدة
 export const supabase = createClient(url || 'https://invalid.supabase.co', anonKey || 'invalid', {
@@ -32,4 +34,27 @@ export function phoneToLoginEmail(phoneInput: string): string {
   const r = normalizeIraqiPhone(phoneInput);
   if (!r.ok) throw new Error(r.error);
   return phoneToEmail(r.phone, LOGIN_DOMAIN);
+}
+
+/**
+ * فحص اتصال مباشر بخادم Supabase (للتشخيص في شاشة الدخول).
+ * يميّز بين: نطاق غير موجود / حظر شبكة، ومفتاح مرفوض، وخادم يعمل.
+ */
+export async function probeSupabase(): Promise<string> {
+  if (!url) return 'no URL configured';
+  const started = Date.now();
+  try {
+    const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey }, cache: 'no-store' });
+    const ms = Date.now() - started;
+    if (res.ok) return `server reachable (HTTP ${res.status}, ${ms}ms)`;
+    let body = '';
+    try {
+      body = (await res.text()).slice(0, 160);
+    } catch {
+      /* تجاهل */
+    }
+    return `HTTP ${res.status} ${body}`.trim();
+  } catch (e) {
+    return `network error: ${(e as Error)?.name ?? ''} ${(e as Error)?.message ?? String(e)} (host not found / blocked / offline)`;
+  }
 }

@@ -8,7 +8,7 @@ import { UpdateBanner } from './components/UpdateBanner';
 import { useIdleLogout, clearLastActive } from './hooks/useIdleLogout';
 import { RequireAuth, RequireOwner, RequireShop, RequireTotal } from './components/Guards';
 import { PageLoader } from './components/ui';
-import { isConfigured } from './lib/supabase';
+import { isConfigured, supabaseConfig } from './lib/supabase';
 import LoginPage from './pages/LoginPage';
 import HomePage from './pages/HomePage';
 
@@ -28,7 +28,15 @@ function NotConfigured() {
       <div className="card max-w-md text-center">
         <h1 className="mb-2 text-xl font-extrabold">الإعداد غير مكتمل</h1>
         <p className="text-muted">
-          لم يتم ضبط متغيرات البيئة <code dir="ltr">VITE_SUPABASE_URL</code> و <code dir="ltr">VITE_SUPABASE_ANON_KEY</code>. راجع ملف README.
+          إعدادات <code dir="ltr">VITE_SUPABASE_URL</code> و <code dir="ltr">VITE_SUPABASE_ANON_KEY</code> غير صحيحة. صحّحها في Netlify (أو GitHub Secrets للـ APK) ثم أعد النشر.
+        </p>
+        <ul className="mt-3 list-disc space-y-1 ps-5 text-start text-sm text-loss">
+          {supabaseConfig.problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-muted" dir="ltr">
+          host: {supabaseConfig.host ?? '—'} · key: {supabaseConfig.keyPrefix || '—'}…
         </p>
       </div>
     </div>

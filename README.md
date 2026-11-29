@@ -397,6 +397,8 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run_local_tests.sh
 
 | المشكلة | الحل |
 |---|---|
+| "تعذر الاتصال بخادم Supabase" والإنترنت يعمل | افتح **تفاصيل التشخيص** تحت رسالة الخطأ. إذا كان `host` مثل `project_ref.supabase.co` أو أي قيمة توضيحية، فقيمة `VITE_SUPABASE_URL` في Netlify ليست رابط مشروعك. ضع **Project URL** الحقيقي (Supabase ← Project Settings ← API) ثم **Trigger deploy**. البناء على Netlify وGitHub يرفض الآن هذه القيم تلقائياً. |
+| مفتاح `sb_publishable_...` | مدعوم. ضعه في `VITE_SUPABASE_ANON_KEY`. **لا تضع أبداً** `sb_secret_...` في الواجهة، فالبناء يرفضه. |
 | "Invalid path specified in request URL" | `VITE_SUPABASE_URL` محفوظ مع مسار (مثل `/rest/v1/`). البرنامج يصحّحه تلقائياً الآن. صحّح القيمة في Netlify وGitHub Secrets إلى `https://<ref>.supabase.co` فقط. |
 | التطبيق لا يتحدث بعد نشر تعديل | تأكد أن الـ APK مبني مع `APP_URL`، وأن نشر Netlify نجح. أغلق التطبيق تماماً وافتحه من جديد. |
 | شاشة "الإعداد غير مكتمل" | متغيرات `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` غير موجودة في Netlify أو `.env.local`. بعد إضافتها أعد النشر (**Trigger deploy**). |

@@ -40,3 +40,60 @@ export function compareVersions(a: string, b: string): number {
   }
   return 0;
 }
+
+/** قيم توضيحية تُنسخ أحياناً بدل القيمة الحقيقية */
+const PLACEHOLDER = /(project[_-]?ref|your[_-]?project|xxxx|<|>|example)/i;
+
+export interface SupabaseConfigCheck {
+  ok: boolean;
+  url: string | null;
+  host: string | null;
+  keyPrefix: string;
+  keyType: 'publishable' | 'anon-jwt' | 'secret' | 'missing' | 'unknown';
+  problems: string[];
+  /** مشكلة تمنع العمل حتماً (قيمة ناقصة/توضيحية/مفتاح سرّي)، بخلاف نطاق غير قياسي قد يكون نطاقاً مخصصاً */
+  blocking: boolean;
+}
+
+/**
+ * فحص إعدادات Supabase للواجهة (يُستخدم وقت البناء في vite.config ووقت التشغيل للتشخيص).
+ * لا يُرجع المفتاح كاملاً أبداً — أول 15 حرفاً فقط.
+ */
+export function checkSupabaseConfig(rawUrl: string | null | undefined, rawKey: string | null | undefined): SupabaseConfigCheck {
+  const problems: string[] = [];
+  let blocking = false;
+  const url = normalizeSupabaseUrl(rawUrl);
+  const key = (rawKey ?? '').trim();
+  let host: string | null = null;
+
+  if (!rawUrl || !rawUrl.trim()) {
+    blocking = true;
+    problems.push('VITE_SUPABASE_URL غير موجود');
+  } else if (!url) {
+    blocking = true;
+    problems.push(`VITE_SUPABASE_URL ليس رابطاً صالحاً: "${rawUrl.trim()}"`);
+  } else {
+    host = new URL(url).host;
+    if (PLACEHOLDER.test(host)) {
+      blocking = true;
+      problems.push(`VITE_SUPABASE_URL ما زال قيمة توضيحية (${host}) — ضع Project URL الحقيقي من Supabase > Project Settings > API`);
+    } else if (!isStandardSupabaseUrl(url)) {
+      problems.push(`VITE_SUPABASE_URL ليس بالشكل https://<20 حرفاً>.supabase.co (الحالي: ${host})`);
+    }
+  }
+
+  let keyType: SupabaseConfigCheck['keyType'] = 'unknown';
+  if (!key) {
+    blocking = true;
+    keyType = 'missing';
+    problems.push('VITE_SUPABASE_ANON_KEY غير موجود');
+  } else if (key.startsWith('sb_publishable_')) keyType = 'publishable';
+  else if (key.startsWith('sb_secret_')) {
+    keyType = 'secret';
+    blocking = true;
+    problems.push('VITE_SUPABASE_ANON_KEY مفتاح سرّي (sb_secret_) — ممنوع في الواجهة! استخدم Publishable key');
+  } else if (/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(key)) keyType = 'anon-jwt';
+  else problems.push('VITE_SUPABASE_ANON_KEY بصيغة غير معروفة (المتوقع sb_publishable_... أو anon JWT)');
+
+  return { ok: problems.length === 0, url, host, keyPrefix: key.slice(0, 15), keyType, problems, blocking };
+}

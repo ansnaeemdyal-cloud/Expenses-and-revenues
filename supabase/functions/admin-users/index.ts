@@ -8,8 +8,26 @@ import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 import { DEFAULT_LOGIN_DOMAIN, normalizeIraqiPhone, phoneToEmail } from '../_shared/phone.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
-const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
-const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+
+/**
+ * مفتاح الخادم: service_role القديم، أو المفتاح السرّي الجديد (sb_secret_...) من SUPABASE_SECRET_KEYS
+ * (المشاريع التي تستخدم المفاتيح الجديدة وقد عطّلت المفاتيح القديمة).
+ */
+function serverKey(): string {
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (legacy) return legacy;
+  const raw = Deno.env.get('SUPABASE_SECRET_KEYS') ?? '';
+  try {
+    const parsed = JSON.parse(raw) as Record<string, string> | string[];
+    const values = Array.isArray(parsed) ? parsed : Object.values(parsed);
+    const k = (parsed as Record<string, string>).default ?? values[0];
+    if (k) return k;
+  } catch {
+    if (raw.startsWith('sb_secret_')) return raw;
+  }
+  throw new Error('لا يوجد مفتاح خادم (SUPABASE_SERVICE_ROLE_KEY أو SUPABASE_SECRET_KEYS)');
+}
+const SERVICE_KEY = serverKey();
 // يجب أن يطابق VITE_LOGIN_DOMAIN في الواجهة
 const LOGIN_DOMAIN = (Deno.env.get('LOGIN_DOMAIN') || DEFAULT_LOGIN_DOMAIN).trim().toLowerCase();
 // أصول مسموحة لـ CORS (مفصولة بفواصل). الافتراضي * لأن الحماية بالتوكن وليست بالكوكيز
@@ -141,18 +159,17 @@ Deno.serve(async (req) => {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader?.startsWith('Bearer ')) throw new HttpError(401, 'غير مصرح');
 
-    // 1) التحقق من هوية المنادي بتوكنه
-    const userClient = createClient(SUPABASE_URL, ANON_KEY, {
-      global: { headers: { Authorization: authHeader } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: userData, error: userErr } = await userClient.auth.getUser();
-    if (userErr || !userData.user) throw new HttpError(401, 'جلسة غير صالحة');
-
-    // 2) التأكد أنه owner فعّال
     const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+
+    // 1) التحقق من هوية المنادي بتوكنه لدى Supabase Auth
+    //    (يعمل مع المفاتيح القديمة والجديدة، ومع مفاتيح توقيع JWT الجديدة)
+    const token = authHeader.slice('Bearer '.length).trim();
+    const { data: userData, error: userErr } = await admin.auth.getUser(token);
+    if (userErr || !userData.user) throw new HttpError(401, 'جلسة غير صالحة، سجّل الدخول من جديد');
+
+    // 2) التأكد أنه owner فعّال
     const { data: caller } = await admin
       .from('profiles')
       .select('id, full_name, role, active')
