@@ -68,7 +68,7 @@ export const userSchema = z.object({
   phone: phoneField,
   full_name: z.string().trim().min(1, 'الاسم مطلوب').max(100),
   password: z.string().min(8, 'كلمة السر 8 أحرف على الأقل').max(72),
-  role: z.enum(['owner', 'supervisor', 'shop_user']),
+  role: z.enum(['admin', 'owner', 'supervisor', 'shop_user']),
 });
 
 export const passwordSchema = z

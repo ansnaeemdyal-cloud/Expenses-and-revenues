@@ -21,7 +21,10 @@ interface Ctx extends AuthState {
   signIn: (phone: string, password: string) => Promise<void>;
   signOut: (notice?: string) => Promise<void>;
   refresh: () => Promise<void>;
-  isOwner: boolean;
+  /** أدمن: إدارة المستخدمين، سجل التعديلات، المحذوفات، تحديث التطبيق، الرصيد الافتتاحي */
+  isAdmin: boolean;
+  /** أدمن أو مالك: يرى ويعدّل كل المحلات */
+  seesAllShops: boolean;
   canViewTotal: boolean;
   canEditShop: (shopId: number) => boolean;
   shopById: (shopId: number) => Shop | undefined;
@@ -130,15 +133,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadUser]);
 
   const value = useMemo<Ctx>(() => {
-    const isOwner = state.profile?.role === 'owner';
+    const isAdmin = state.profile?.role === 'admin';
+    const seesAllShops = isAdmin || state.profile?.role === 'owner';
     return {
       ...state,
       signIn,
       signOut,
       refresh,
-      isOwner,
-      canViewTotal: isOwner || (state.profile?.role === 'supervisor' && state.profile.can_view_total),
-      canEditShop: (id) => isOwner || state.access.some((a) => a.shop_id === id && a.can_edit),
+      isAdmin,
+      seesAllShops,
+      canViewTotal: seesAllShops || (state.profile?.role === 'supervisor' && state.profile.can_view_total),
+      canEditShop: (id) => seesAllShops || state.access.some((a) => a.shop_id === id && a.can_edit),
       shopById: (id) => state.shops.find((s) => s.id === id),
       clearNotice: () => setState((s) => ({ ...s, notice: null })),
       restoredSession,

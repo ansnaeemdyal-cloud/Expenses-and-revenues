@@ -2,6 +2,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { OverallReport, ShopReport, SupplierBalance, SupplierStatement } from '../types';
 import { statementDescription } from '../lib/export/excel';
 import { BALANCE_EXPLANATION, balanceLabel } from './BalanceCard';
+import { buildDailyRows } from '../lib/daily';
+import type { DailyPoint } from '../types';
 import { formatDate, formatDateTime } from '../lib/dates';
 import { formatIQD, formatNet, formatNumber, formatQty } from '../lib/format';
 
@@ -59,7 +61,6 @@ function Footer() {
 
 export function PrintableShopReport({ r }: { r: ShopReport }) {
   const netColor = r.net >= 0 ? GREEN : RED;
-  const activeDays = r.daily.filter((d) => d.revenue || d.expenses);
   return (
     <div style={s.page}>
       <Header title={`تقرير ${r.shop.name}`} period={`${formatDate(r.from)} — ${formatDate(r.to)}`} />
@@ -139,31 +140,7 @@ export function PrintableShopReport({ r }: { r: ShopReport }) {
         </>
       )}
 
-      {activeDays.length > 0 && (
-        <>
-          <h2 style={s.h2}>الحركة اليومية</h2>
-          <table style={s.table}>
-            <thead>
-              <tr>
-                <th style={s.th}>التاريخ</th>
-                <th style={s.th}>الإيرادات</th>
-                <th style={s.th}>المصاريف</th>
-                <th style={s.th}>الصافي</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activeDays.map((d) => (
-                <tr key={d.d}>
-                  <td style={{ ...s.td, ...s.num }}>{formatDate(d.d)}</td>
-                  <td style={{ ...s.td, ...s.num }}>{formatNumber(d.revenue)}</td>
-                  <td style={{ ...s.td, ...s.num }}>{formatNumber(d.expenses)}</td>
-                  <td style={{ ...s.td, ...s.num, color: d.net >= 0 ? GREEN : RED, fontWeight: 700 }}>{formatNet(d.net)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
+      <PrintDaily daily={r.daily} title={`الحركة اليومية — ${r.shop.name}`} />
 
       {r.categories.length > 0 && (
         <>
@@ -273,7 +250,57 @@ export function PrintableOverallReport({ r }: { r: OverallReport }) {
           </tr>
         </tbody>
       </table>
+
+      <PrintDaily daily={r.daily} title="الحركة اليومية — مجموع كل المحلات" />
+      {(r.daily_by_shop ?? []).map((sh) => (
+        <PrintDaily key={sh.shop_id} daily={sh.daily} title={`الحركة اليومية — ${sh.shop_name}`} />
+      ))}
       <Footer />
+    </div>
+  );
+}
+
+/** جدول يومي للطباعة: اليوم، الإيرادات، المصاريف، الصافي، ثم الناتج */
+function PrintDaily({ daily, title }: { daily: DailyPoint[]; title: string }) {
+  if (!daily.length) return null;
+  const { rows, totals, hiddenEmpty } = buildDailyRows(daily);
+  const muted = { color: '#a89a78' };
+  return (
+    <div style={{ breakInside: 'avoid' }}>
+      <h2 style={s.h2}>{title}</h2>
+      <table style={s.table}>
+        <thead>
+          <tr>
+            <th style={s.th}>اليوم</th>
+            <th style={s.th}>التاريخ</th>
+            <th style={s.th}>الإيرادات</th>
+            <th style={s.th}>المصاريف</th>
+            <th style={s.th}>الصافي</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((d) => (
+            <tr key={d.d} style={d.empty ? muted : undefined}>
+              <td style={{ ...s.td, fontWeight: 700 }}>{d.dayName}</td>
+              <td style={{ ...s.td, ...s.num }}>{formatDate(d.d)}</td>
+              <td style={{ ...s.td, ...s.num }}>{d.empty ? '—' : formatNumber(d.revenue)}</td>
+              <td style={{ ...s.td, ...s.num }}>{d.empty ? '—' : formatNumber(d.expenses)}</td>
+              <td style={{ ...s.td, ...s.num, fontWeight: 700, color: d.empty ? undefined : d.net >= 0 ? GREEN : RED }}>
+                {d.empty ? '—' : formatNet(d.net)}
+              </td>
+            </tr>
+          ))}
+          <tr style={{ background: '#f5ecd2' }}>
+            <td style={{ ...s.td, fontWeight: 800 }} colSpan={2}>
+              الناتج
+            </td>
+            <td style={{ ...s.td, ...s.num, fontWeight: 800 }}>{formatNumber(totals.revenue)}</td>
+            <td style={{ ...s.td, ...s.num, fontWeight: 800 }}>{formatNumber(totals.expenses)}</td>
+            <td style={{ ...s.td, ...s.num, fontWeight: 800, color: totals.net >= 0 ? GREEN : RED }}>{formatNet(totals.net)}</td>
+          </tr>
+        </tbody>
+      </table>
+      {hiddenEmpty > 0 && <p style={{ fontSize: 11, color: '#7a6a45' }}>أُخفيت {hiddenEmpty} يوماً بلا حركة.</p>}
     </div>
   );
 }

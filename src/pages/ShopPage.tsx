@@ -4,6 +4,7 @@ import { Plus, FileSpreadsheet, Trash2, Pencil, Link2, Wallet, Receipt, Trending
 import { SuppliersTab } from '../components/SuppliersTab';
 import { ShopSettingsModal } from '../components/ShopSettingsModal';
 import { BalanceCard } from '../components/BalanceCard';
+import { DailyTable } from '../components/DailyTable';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useAsync } from '../hooks/useAsync';
@@ -26,7 +27,7 @@ type Tab = 'revenues' | 'expenses' | 'report' | 'suppliers';
 
 export default function ShopPage() {
   const shopId = Number(useParams().shopId);
-  const { shopById, canEditShop, isOwner } = useAuth();
+  const { shopById, canEditShop, isAdmin } = useAuth();
   const shop = shopById(shopId)!;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const canEdit = canEditShop(shopId);
@@ -39,7 +40,7 @@ export default function ShopPage() {
       title={shop.name}
       backTo="/"
       actions={
-        isOwner ? (
+        isAdmin ? (
           <button className="btn-icon hover:bg-fg/10" onClick={() => setSettingsOpen(true)} aria-label="إعدادات المحل" title="إعدادات المحل (الرصيد الافتتاحي)">
             <SlidersHorizontal className="icon" />
           </button>
@@ -353,6 +354,8 @@ export function ShopReportView({ r }: { r: ShopReport }) {
         <StatCard label="مشتريات" value={formatIQD(r.expenses.purchase)} />
         <StatCard label="منها مشتركة" value={formatIQD(r.expenses.shared)} />
       </div>
+
+      <DailyTable daily={r.daily} title={`الحركة اليومية — ${r.shop.name}`} />
 
       <BalanceCard r={r} />
 

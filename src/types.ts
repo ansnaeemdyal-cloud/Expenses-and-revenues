@@ -1,4 +1,5 @@
-export type Role = 'owner' | 'supervisor' | 'shop_user';
+/** admin: كل الصلاحيات وإدارة النظام — owner (المالك): يرى ويعدّل بيانات كل المحلات بدون إدارة النظام */
+export type Role = 'admin' | 'owner' | 'supervisor' | 'shop_user';
 export type Theme = 'gold' | 'royal' | 'night' | 'emerald' | 'light';
 export type FontSize = 'sm' | 'md' | 'lg';
 export type RevenueSource = 'manual' | 'excel';
@@ -141,6 +142,8 @@ export interface OverallReport {
     payables: number;
   };
   shops: (ShopSummaryRow & { payables: number })[];
+  /** الحركة اليومية لكل محل على حدة */
+  daily_by_shop: { shop_id: number; shop_name: string; daily: DailyPoint[] }[];
   daily: DailyPoint[];
 }
 

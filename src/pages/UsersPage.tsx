@@ -12,7 +12,17 @@ import { Page } from '../components/Layout';
 import { ConfirmDialog, EmptyState, ErrorBox, Field, Modal, PageLoader, Spinner, Toggle } from '../components/ui';
 import type { ManagedUser, Role, ShopAccess } from '../types';
 
-const ROLE_LABELS: Record<Role, string> = { owner: 'مالك', supervisor: 'مشرف', shop_user: 'مستخدم محل' };
+const ROLE_LABELS: Record<Role, string> = { admin: 'أدمن', owner: 'المالك', supervisor: 'مشرف', shop_user: 'مستخدم محل' };
+
+const ROLE_HINTS: Record<Role, string> = {
+  admin: 'كل الصلاحيات: إدارة المستخدمين، سجل التعديلات، المحذوفات، تحديث التطبيق، الرصيد الافتتاحي.',
+  owner: 'يرى ويعدّل الإيرادات والمصاريف والتسديدات لكل المحلات، ويرى كل التقارير والتقرير الإجمالي. بدون إدارة المستخدمين أو النظام.',
+  supervisor: 'يرى المحلات المحددة له فقط، بصلاحية عرض أو عرض + تعديل لكل محل.',
+  shop_user: 'يرى ويعدّل محله فقط، ولا يرى أي محل آخر ولا التقرير الإجمالي.',
+};
+
+/** الأدمن والمالك يريان كل المحلات فلا تُحدَّد لهما محلات */
+const allShops = (r: Role) => r === 'admin' || r === 'owner';
 
 function displayPhone(u: ManagedUser) {
   return u.phone ? formatIraqiPhone(u.phone) : 'بدون رقم (حساب ببريد)';
@@ -68,7 +78,7 @@ export default function UsersPage() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-lg font-extrabold">{u.full_name}</h3>
-                    <span className={u.role === 'owner' ? 'badge-accent' : 'badge'}>{ROLE_LABELS[u.role]}</span>
+                    <span className={allShops(u.role) ? 'badge-accent' : 'badge'}>{ROLE_LABELS[u.role]}</span>
                     {!u.active && <span className="badge border-loss/40 text-loss">معطّل</span>}
                   </div>
                   <p className="flex items-center gap-1.5 text-sm text-muted">
@@ -77,7 +87,7 @@ export default function UsersPage() {
                   </p>
                 </div>
               </div>
-              {u.role !== 'owner' && (
+              {!allShops(u.role) && (
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   {u.shops.map((s) => (
                     <span key={s.shop_id} className="badge">
@@ -180,13 +190,13 @@ function UserModal({ user, selfId, onClose, onSaved }: { user: ManagedUser | nul
         if (!p.success) errs.phone = p.error.issues[0].message;
       }
     }
-    if (role !== 'owner' && access.length === 0) errs.shops = 'اختر محلاً واحداً على الأقل';
+    if (!allShops(role) && access.length === 0) errs.shops = 'اختر محلاً واحداً على الأقل';
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
     setBusy(true);
     try {
-      const payload = { full_name: fullName.trim(), role, can_view_total: role === 'supervisor' && canViewTotal, shops: role === 'owner' ? [] : access };
+      const payload = { full_name: fullName.trim(), role, can_view_total: role === 'supervisor' && canViewTotal, shops: allShops(role) ? [] : access };
       if (isNew) {
         await createUser({ ...payload, phone: phone.trim(), password });
         toast('تم إنشاء الحساب — يدخل المستخدم برقم هاتفه وكلمة السر');
@@ -248,17 +258,18 @@ function UserModal({ user, selfId, onClose, onSaved }: { user: ManagedUser | nul
             {(id) => <input id={id} className="input" dir="ltr" type="text" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
           </Field>
         )}
-        <Field label="الدور" error={errors.role}>
+        <Field label="الدور" error={errors.role} hint={ROLE_HINTS[role]}>
           {(id) => (
             <select id={id} className="input" value={role} disabled={isSelf} onChange={(e) => setRole(e.target.value as Role)}>
               <option value="shop_user">مستخدم محل — يرى محله فقط</option>
               <option value="supervisor">مشرف — يرى المحلات المحددة</option>
-              <option value="owner">مالك — كل الصلاحيات</option>
+              <option value="owner">المالك — يرى ويعدّل بيانات كل المحلات والتقارير</option>
+              <option value="admin">أدمن — كل الصلاحيات وإدارة النظام</option>
             </select>
           )}
         </Field>
 
-        {role !== 'owner' && (
+        {!allShops(role) && (
           <div>
             <p className="field-label">{role === 'shop_user' ? 'المحل (واحد فقط)' : 'المحلات المسموحة'}</p>
             <div className="space-y-2">

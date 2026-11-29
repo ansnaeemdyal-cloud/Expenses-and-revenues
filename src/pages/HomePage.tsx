@@ -8,10 +8,10 @@ import { formatIQD } from '../lib/format';
 import { Page } from '../components/Layout';
 import { ErrorBox, NetValue, PageLoader, StatCard, NetLabel } from '../components/ui';
 
-const ROLE_NAMES = { owner: 'المالك', supervisor: 'مشرف', shop_user: 'مستخدم محل' } as const;
+const ROLE_NAMES = { admin: 'أدمن', owner: 'المالك', supervisor: 'مشرف', shop_user: 'مستخدم محل' } as const;
 
 export default function HomePage() {
-  const { profile, isOwner, canViewTotal, shops } = useAuth();
+  const { profile, isAdmin, canViewTotal, shops } = useAuth();
   const today = todayISO();
   const { data, error, loading, reload } = useAsync(() => shopsSummary(today, today), [today]);
 
@@ -22,9 +22,9 @@ export default function HomePage() {
 
   const links = [
     canViewTotal && { to: '/overall', label: 'التقرير الإجمالي', icon: BarChart3 },
-    isOwner && { to: '/users', label: 'المستخدمون', icon: Users },
-    isOwner && { to: '/audit', label: 'سجل التعديلات', icon: History },
-    isOwner && { to: '/trash', label: 'المحذوفات', icon: Trash2 },
+    isAdmin && { to: '/users', label: 'المستخدمون', icon: Users },
+    isAdmin && { to: '/audit', label: 'سجل التعديلات', icon: History },
+    isAdmin && { to: '/trash', label: 'المحذوفات', icon: Trash2 },
     { to: '/settings', label: 'الإعدادات', icon: Settings },
   ].filter(Boolean) as { to: string; label: string; icon: typeof Users }[];
 
