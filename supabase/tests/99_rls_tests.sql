@@ -123,4 +123,74 @@ reset role;
 set role anon;
 select pg_temp.expect_error($q$select * from public.shops$q$, '%permission denied%');
 reset role;
+
+-- ======================= الآجل والموردون والرصيد الافتتاحي وتحديث التطبيق =======================
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003'); -- مستخدم سومر كنج (تعديل)
+select pg_temp.expect_error($q$select public.save_expense(null, 1, '2025-11-27', 'purchase', 'دجاج', 10, 'كغم', 100000, null, false, 'credit', null)$q$, 'SUPPLIER_REQUIRED');
+-- آجل مشترك 100001: نصف الدين على كل محل، والباقي للمحل المُدخِل
+select public.save_expense(null, 1, '2025-11-27', 'purchase', 'دجاج', 10, 'كغم', 100001, null, true, 'credit', ' أبو علي ');
+-- مصروف سريع "آجل" يتحول نقداً تلقائياً
+select public.save_expense(null, 1, '2025-11-27', 'quick', 'كهرباء', null, null, 5000, null, false, 'credit', 'x');
+reset role;
+do $$ begin
+  assert (select count(*) from public.suppliers where name = 'أبو علي') = 2, 'supplier per shop';
+  assert (select amount from public.expenses where name='دجاج' and shop_id=1) = 50001, 'credit origin half';
+  assert (select amount from public.expenses where name='دجاج' and shop_id=2) = 50000, 'credit partner half';
+  assert (select bool_and(payment_method='credit' and supplier_id is not null) from public.expenses where name='دجاج'), 'credit rows';
+  assert (select payment_method from public.expenses where name='كهرباء') = 'cash', 'quick forced cash';
+end $$;
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+do $$ begin assert (select balance from public.supplier_balances(1) where name='أبو علي') = 50001, 'balance 50001'; end $$;
+select pg_temp.expect_error($q$select * from public.supplier_balances(2)$q$, 'FORBIDDEN');
+select public.save_supplier_payment(null, (select id from public.suppliers where shop_id=1 and name='أبو علي'), '2025-11-28', 30000, 'دفعة');
+select pg_temp.expect_error($q$select public.save_supplier_payment(null, (select id from public.suppliers where shop_id=1 and name='أبو علي'), '2025-11-28', 30000, null)$q$, 'OVERPAY');
+do $$ begin
+  assert (select balance from public.supplier_balances(1) where name='أبو علي') = 20001, 'balance after payment';
+  assert jsonb_array_length(public.supplier_statement((select id from public.suppliers where shop_id=1 and name='أبو علي'))->'rows') = 2, 'statement rows';
+end $$;
+-- تحويل الشراء الآجل إلى نقد بعد تسديد جزء منه => ذمة سالبة => مرفوض
+select pg_temp.expect_error($q$select public.save_expense((select id from public.expenses where name='دجاج' and shop_id=1), 1, '2025-11-27', 'purchase', 'دجاج', 10, 'كغم', 100001, null, true, 'cash', null)$q$, 'SUPPLIER_OVERPAID');
+select pg_temp.expect_error($q$select public.delete_expense((select id from public.expenses where name='دجاج' and shop_id=1))$q$, 'SUPPLIER_OVERPAID');
+-- الرصيد الافتتاحي: المالك فقط
+update public.shops set opening_debit = 999 where id = 1;
+reset role;
+do $$ begin assert (select opening_debit from public.shops where id=1) = 0, 'shop user cannot set opening'; end $$;
+set role authenticated;
+-- المشرف لا يسدد لمورد محل غير مسموح له
+select pg_temp.login('00000000-0000-0000-0000-000000000002');
+select pg_temp.expect_error($q$select public.save_supplier_payment(null, (select id from public.suppliers where shop_id=1 limit 1), '2025-11-28', 1, null)$q$, '%');
+-- المالك
+select pg_temp.login('00000000-0000-0000-0000-000000000001');
+update public.shops set opening_debit = 1000000, opening_credit = 200000, opening_date = '2025-11-01' where id = 1;
+do $$
+declare r jsonb := public.report_shop(1, '2025-11-26', '2025-11-30');
+begin
+  assert (r->'balance'->>'opening_net')::bigint = 800000, 'opening net';
+  assert (r->'balance'->>'carried_net')::bigint = public.shop_net_between(1, '2025-11-01', '2025-11-25'), 'carried';
+  assert (r->'balance'->>'closing')::bigint = 800000 + (r->'balance'->>'carried_net')::bigint + (r->'balance'->>'period_net')::bigint, 'closing';
+  assert (r->'balance'->>'period_net')::bigint = (r->>'net')::bigint, 'period net equals report net';
+  assert (r->>'payables')::bigint = 20001, 'shop payables';
+  assert (r->>'supplier_payments')::bigint = 30000, 'payments in period';
+  assert (r->'expenses'->>'credit')::bigint = 50001, 'credit purchases';
+  assert (public.report_shop(1, '2025-10-01', '2025-10-31')->'balance'->>'before_opening')::boolean, 'before opening';
+  assert ((public.report_overall('2025-11-01', '2025-11-30')->'totals'->>'payables')::bigint) = 70001, 'overall payables';
+end $$;
+-- حذف واسترجاع تسديد
+select public.delete_supplier_payment((select id from public.supplier_payments limit 1));
+select public.restore_supplier_payment((select id from public.supplier_payments limit 1));
+-- إعدادات التطبيق
+update public.app_config set latest_version_code = 12, latest_version_name = '1.2.0', min_version_code = 10, apk_url = 'https://x.supabase.co/storage/v1/object/public/apk/a.apk';
+select pg_temp.expect_error($q$update public.app_config set min_version_code = 99$q$, '%check constraint%');
+insert into storage.objects (bucket_id, name) values ('apk', 'a.apk');
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+do $$ begin assert (select min_version_code from public.app_config) = 10, 'shop user reads config'; end $$;
+update public.app_config set min_version_code = 0;
+select pg_temp.expect_error($q$insert into storage.objects (bucket_id, name) values ('apk', 'evil.apk')$q$, '%row-level security%');
+reset role;
+do $$ begin
+  assert (select min_version_code from public.app_config) = 10, 'shop user cannot update config';
+  assert (select count(*) from public.audit_log where table_name in ('supplier_payments','suppliers','app_config')) >= 5, 'audited';
+end $$;
 \echo ALL TESTS PASSED

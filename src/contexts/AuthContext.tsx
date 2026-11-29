@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const [p, a, sh] = await Promise.all([
         supabase.from('profiles').select('id, username, phone, full_name, role, can_view_total, active').eq('id', uid).maybeSingle(),
         supabase.from('user_shops').select('shop_id, can_edit').eq('user_id', uid),
-        supabase.from('shops').select('id, name, sort_order, share_partner_id, active').eq('active', true).order('sort_order'),
+        supabase.from('shops').select('id, name, sort_order, share_partner_id, active, opening_debit, opening_credit, opening_date').eq('active', true).order('sort_order'),
       ]);
       const profile = p.data as Profile | null;
       if (!profile || !profile.active) {

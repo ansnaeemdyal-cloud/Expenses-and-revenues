@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Palette, Type, Timer, KeyRound, Info, Fingerprint } from 'lucide-react';
 import { useAppLock } from '../contexts/AppLockContext';
+import { AppUpdateAdmin } from '../components/AppUpdateAdmin';
 import { biometricPossible, biometricStatus, disableBiometric, enableBiometric } from '../lib/native/biometric';
 import { useAuth } from '../contexts/AuthContext';
 import { FONT_SIZES, THEMES, useSettings } from '../contexts/SettingsContext';
@@ -17,7 +18,7 @@ const IDLE_OPTIONS = [5, 10, 15, 30, 60, 120];
 
 export default function SettingsPage() {
   const { settings, update } = useSettings();
-  const { profile, session } = useAuth();
+  const { profile, session, isOwner } = useAuth();
   const toast = useToast();
 
   const save = async (patch: Parameters<typeof update>[0]) => {
@@ -82,6 +83,8 @@ export default function SettingsPage() {
         </section>
 
         <BiometricSettings userId={profile?.id ?? ''} />
+
+        {isOwner && <AppUpdateAdmin />}
 
         <ChangePassword email={session?.user.email ?? ''} />
 

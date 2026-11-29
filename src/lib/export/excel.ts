@@ -1,4 +1,4 @@
-import type { OverallReport, ShopReport } from '../../types';
+import type { OverallReport, ShopReport, StatementRow, SupplierBalance, SupplierStatement } from '../../types';
 import { formatDate } from '../dates';
 
 type Row = (string | number | null)[];
@@ -39,6 +39,18 @@ export function shopReportToExcel(r: ShopReport): Promise<Blob> {
         ['منها مشتركة', r.expenses.shared],
         [],
         [r.net >= 0 ? 'صافي الربح' : 'صافي الخسارة', r.net],
+        [],
+        ['مشتريات آجلة في الفترة', r.expenses.credit ?? 0],
+        ['تسديدات للموردين في الفترة (ليست مصروفاً)', r.supplier_payments ?? 0],
+        ['المتبقي للموردين الآن', r.payables ?? 0],
+        [],
+        ['الرصيد الافتتاحي — مدين', r.balance?.opening_debit ?? 0],
+        ['الرصيد الافتتاحي — دائن', r.balance?.opening_credit ?? 0],
+        ['تاريخ الرصيد الافتتاحي', r.balance?.opening_date ?? 'من البداية'],
+        ['صافي الرصيد الافتتاحي', r.balance?.opening_net ?? 0],
+        ['الحركة قبل بداية الفترة', r.balance?.carried_net ?? 0],
+        ['صافي الفترة (للرصيد)', r.balance?.period_net ?? 0],
+        ['الرصيد الختامي (موجب = مدين لصالح المحل، سالب = دائن على المحل)', r.balance?.closing ?? ''],
       ],
     },
     {
@@ -83,16 +95,17 @@ export function overallReportToExcel(r: OverallReport): Promise<Blob> {
         ['منه آجل', r.totals.credit],
         ['مجموع المصاريف', r.totals.expenses],
         [r.totals.net >= 0 ? 'الخلاصة: ربح' : 'الخلاصة: خسارة', r.totals.net],
+        ['مجموع الذمم للموردين (كل المحلات)', r.totals.payables ?? 0],
       ],
     },
     {
       name: 'مقارنة المحلات',
-      widths: [6, 22, 16, 16, 16, 16, 16, 16],
+      widths: [6, 22, 16, 16, 16, 16, 16, 16, 16],
       rows: [
-        ['#', 'المحل', 'الإيرادات', 'نقد', 'توصيل', 'آجل', 'المصاريف', 'الصافي'],
-        ...r.shops.map((s, i) => [i + 1, s.shop_name, s.revenue, s.cash, s.delivery, s.credit, s.expenses, s.net]),
+        ['#', 'المحل', 'الإيرادات', 'نقد', 'توصيل', 'آجل', 'المصاريف', 'الصافي', 'ذمم الموردين'],
+        ...r.shops.map((s, i) => [i + 1, s.shop_name, s.revenue, s.cash, s.delivery, s.credit, s.expenses, s.net, s.payables ?? 0]),
         [],
-        ['', 'المجموع', r.totals.revenue, r.totals.cash, r.totals.delivery, r.totals.credit, r.totals.expenses, r.totals.net],
+        ['', 'المجموع', r.totals.revenue, r.totals.cash, r.totals.delivery, r.totals.credit, r.totals.expenses, r.totals.net, r.totals.payables ?? 0],
       ],
     },
     {
@@ -101,4 +114,52 @@ export function overallReportToExcel(r: OverallReport): Promise<Blob> {
       rows: [['التاريخ', 'الإيرادات', 'المصاريف', 'الصافي'], ...r.daily.map((d) => [d.d, d.revenue, d.expenses, d.net])],
     },
   ]);
+}
+
+export function suppliersToExcel(shopName: string, rows: SupplierBalance[]): Promise<Blob> {
+  const total = rows.reduce((s, r) => s + r.balance, 0);
+  return build([
+    {
+      name: 'الذمم',
+      widths: [28, 16, 16, 16, 14],
+      rows: [
+        ['إجمالي حسابات المطاعم — الموردون والذمم'],
+        ['المحل', shopName],
+        [],
+        ['المورد', 'المشتريات الآجلة', 'التسديدات', 'المتبقي', 'آخر حركة'],
+        ...rows.map((r) => [r.name, r.purchases, r.payments, r.balance, r.last_date ?? '']),
+        [],
+        ['المجموع', rows.reduce((s, r) => s + r.purchases, 0), rows.reduce((s, r) => s + r.payments, 0), total, ''],
+      ],
+    },
+  ]);
+}
+
+export function statementToExcel(st: SupplierStatement): Promise<Blob> {
+  let running = 0;
+  return build([
+    {
+      name: 'كشف حساب',
+      widths: [14, 34, 16, 16, 16, 24],
+      rows: [
+        ['إجمالي حسابات المطاعم — كشف حساب مورد'],
+        ['المورد', st.supplier.name],
+        ['المحل', st.supplier.shop_name],
+        [],
+        ['التاريخ', 'البيان', 'مدين (شراء آجل)', 'دائن (تسديد)', 'الرصيد', 'ملاحظة'],
+        ...st.rows.map((r) => {
+          running += r.debit - r.credit;
+          return [r.d, statementDescription(r), r.debit || null, r.credit || null, running, r.note ?? ''];
+        }),
+        [],
+        ['', 'المجموع', st.purchases, st.payments, st.balance, ''],
+      ],
+    },
+  ]);
+}
+
+export function statementDescription(r: StatementRow): string {
+  if (r.type === 'payment') return 'تسديد';
+  const qty = r.quantity != null ? ` (${Number(r.quantity)} ${r.unit ?? ''})` : '';
+  return `شراء آجل: ${r.description}${qty}${r.shared ? ' — مشترك' : ''}`;
 }

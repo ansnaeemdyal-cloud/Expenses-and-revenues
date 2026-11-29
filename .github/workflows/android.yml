@@ -1,22 +1,27 @@
 name: Build Android APK
 
-# يعمل يدوياً فقط (لتوفير دقائق Actions): Actions ← Build Android APK ← Run workflow
-# الأسرار: VITE_SUPABASE_URL، VITE_SUPABASE_ANON_KEY، و APP_URL (اختياري: رابط Netlify للتحديث التلقائي)
-# يبني APK debug دائماً، وrelease موقّعاً إذا وُجدت أسرار keystore.
-# إذا كتبت اسم إصدار (مثل v1.0.0) عند التشغيل يُنشئ GitHub Release ويرفق ملفات الـ APK.
+# يعمل يدوياً فقط: Actions ← Build Android APK ← Run workflow
+# يبني APK release موقّعاً دائماً بمفتاح ثابت (keystore) من GitHub Secrets،
+# حتى يُثبَّت كل تحديث فوق السابق بدون رسالة "التطبيق غير صالح".
 #
-# مجرَّب محلياً بنفس الخطوات: Java 21 + Capacitor 7 (Gradle 8.11.1، AGP 8.7.2، Android SDK 35).
+# الأسرار المطلوبة:
+#   VITE_SUPABASE_URL، VITE_SUPABASE_ANON_KEY
+#   ANDROID_KEYSTORE_BASE64، ANDROID_KEYSTORE_PASSWORD، ANDROID_KEY_ALIAS، ANDROID_KEY_PASSWORD
+#   APP_URL (اختياري: رابط Netlify لتصل تحديثات الواجهة فوراً)
+#
+# versionCode = رقم التشغيل (يزيد تلقائياً)، versionName = الإصدار الذي تكتبه.
+# بعد البناء: نزّل الـ APK من Artifacts ثم ارفعه من التطبيق: الإعدادات ← تحديث تطبيق Android.
 
 on:
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: 'اسم الإصدار لإنشاء GitHub Release (مثل v1.0.0) — اتركه فارغاً لبناء Artifact فقط'
+      version_name:
+        description: 'رقم الإصدار الظاهر (مثل 1.2.0) — اتركه فارغاً لاستخدام رقم package.json'
         required: false
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-${{ github.ref }}
@@ -32,14 +37,21 @@ jobs:
       VITE_LOGIN_DOMAIN: ${{ secrets.VITE_LOGIN_DOMAIN || 'phone.naeem-shops.app' }}
       # رابط نسخة Netlify (اختياري): التطبيق يحمّل الواجهة منه فتصل التحديثات بدون APK جديد
       APP_URL: ${{ secrets.APP_URL || vars.APP_URL }}
-      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v5
 
       - name: Check required secrets
         run: |
-          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
-            echo "::error::أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY في Settings > Secrets and variables > Actions"
+          missing=""
+          for v in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=أسرار ناقصة::أضف في Settings > Secrets and variables > Actions:$missing (مفتاح التوقيع الثابت إلزامي حتى يُثبَّت كل تحديث فوق القديم)"
             exit 1
           fi
 
@@ -93,10 +105,16 @@ jobs:
 
       - name: Set version and app icon
         run: |
-          # رقم الإصدار: من اسم الإصدار المدخل (v1.2.0 => 1.2.0) أو من package.json
-          # (تنبيه التحديث داخل التطبيق يقارن هذا الرقم بأحدث Release)
-          TAG="${{ inputs.release_tag }}"
-          if [ -n "$TAG" ]; then VERSION_NAME="${TAG#v}"; else VERSION_NAME=$(node -p "require('./package.json').version"); fi
+          # versionName: من الإدخال (v1.2.0 أو 1.2.0) أو من package.json
+          # versionCode: رقم التشغيل — يزيد تلقائياً، وهو ما يقارنه التطبيق مع app_config في Supabase
+          INPUT="${{ inputs.version_name }}"
+          INPUT="${INPUT#v}"
+          if [ -n "$INPUT" ]; then VERSION_NAME="$INPUT"; else VERSION_NAME=$(node -p "require('./package.json').version"); fi
+          if ! printf '%s' "$VERSION_NAME" | grep -Eq '^[0-9]+(\.[0-9]+){0,3}$'; then
+            echo "::error::رقم الإصدار غير صالح: $VERSION_NAME (المثال الصحيح: 1.2.0)"; exit 1
+          fi
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"1.0\"/versionName \"${VERSION_NAME}\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle
@@ -114,55 +132,36 @@ jobs:
           echo "--- capacitor.config.json داخل الـ APK:"
           cat android/app/src/main/assets/capacitor.config.json
 
-      - name: Build debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
-
-      - name: Collect debug APK
-        run: |
-          mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/naeem-shops-finance-debug-${{ github.run_number }}.apk"
-
       - name: Build release APK (unsigned)
-        if: env.HAS_KEYSTORE == 'true'
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Sign release APK
-        if: env.HAS_KEYSTORE == 'true'
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Sign release APK (fixed key)
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          OUT_NAME="naeem-shops-finance-v${VERSION_NAME}-code${VERSION_CODE}.apk"
+          mkdir -p out
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           UNSIGNED=android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$BUILD_TOOLS/zipalign" -p -f 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$RUNNER_TEMP/release.jks" \
-            --ks-pass env:KEYSTORE_PASSWORD \
-            --ks-key-alias "$KEY_ALIAS" \
-            --key-pass env:KEY_PASSWORD \
-            --out "out/naeem-shops-finance-release-${{ github.run_number }}.apk" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "out/$OUT_NAME" \
             "$RUNNER_TEMP/aligned.apk"
-          "$BUILD_TOOLS/apksigner" verify "out/naeem-shops-finance-release-${{ github.run_number }}.apk"
-          rm -f "$RUNNER_TEMP/release.jks"
+          rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "out/$OUT_NAME" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          echo "### ✅ APK جاهز" >> "$GITHUB_STEP_SUMMARY"
+          echo "- الملف: \`$OUT_NAME\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- versionName: $VERSION_NAME — versionCode: $VERSION_CODE" >> "$GITHUB_STEP_SUMMARY"
+          echo "- الخطوة التالية: نزّله من Artifacts ثم ارفعه من التطبيق (الإعدادات ← تحديث تطبيق Android)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: naeem-shops-finance-apk-${{ github.run_number }}
+          name: naeem-shops-finance-v${{ env.VERSION_NAME }}-code${{ env.VERSION_CODE }}
           path: out/*.apk
           if-no-files-found: error
           retention-days: 30
-
-      - name: Create GitHub Release
-        if: inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.release_tag }}
-          target_commitish: ${{ github.sha }}
-          files: out/*.apk
-          generate_release_notes: true

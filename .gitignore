@@ -13,3 +13,4 @@ ios/
 supabase/.temp
 supabase/.branches
 deno.lock
+out/

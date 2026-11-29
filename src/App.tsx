@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { useAuth } from './contexts/AuthContext';
 import { useSettings } from './contexts/SettingsContext';
 import { useAppLock } from './contexts/AppLockContext';
-import { UpdateBanner } from './components/UpdateBanner';
+import { AppUpdateGate } from './components/AppUpdateGate';
 import { useIdleLogout, clearLastActive } from './hooks/useIdleLogout';
 import { RequireAuth, RequireOwner, RequireShop, RequireTotal } from './components/Guards';
 import { PageLoader } from './components/ui';
@@ -16,6 +16,7 @@ const ShopPage = lazy(() => import('./pages/ShopPage'));
 const RevenueFormPage = lazy(() => import('./pages/RevenueFormPage'));
 const ImportExcelPage = lazy(() => import('./pages/ImportExcelPage'));
 const ExpenseFormPage = lazy(() => import('./pages/ExpenseFormPage'));
+const SupplierStatementPage = lazy(() => import('./pages/SupplierStatementPage'));
 const OverallReportPage = lazy(() => import('./pages/OverallReportPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage'));
@@ -77,7 +78,7 @@ export default function App() {
 
   return (
     <Suspense fallback={<PageLoader />}>
-      <UpdateBanner />
+      <AppUpdateGate />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />
@@ -87,6 +88,7 @@ export default function App() {
         <Route path="/shop/:shopId/import" element={<RequireAuth><RequireShop edit><ImportExcelPage /></RequireShop></RequireAuth>} />
         <Route path="/shop/:shopId/expense/new" element={<RequireAuth><RequireShop edit><ExpenseFormPage /></RequireShop></RequireAuth>} />
         <Route path="/shop/:shopId/expense/:id" element={<RequireAuth><RequireShop edit><ExpenseFormPage /></RequireShop></RequireAuth>} />
+        <Route path="/shop/:shopId/suppliers/:supplierId" element={<RequireAuth><RequireShop><SupplierStatementPage /></RequireShop></RequireAuth>} />
         <Route path="/overall" element={<RequireAuth><RequireTotal><OverallReportPage /></RequireTotal></RequireAuth>} />
         <Route path="/users" element={<RequireAuth><RequireOwner><UsersPage /></RequireOwner></RequireAuth>} />
         <Route path="/audit" element={<RequireAuth><RequireOwner><AuditLogPage /></RequireOwner></RequireAuth>} />

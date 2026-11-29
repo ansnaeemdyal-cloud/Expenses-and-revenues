@@ -37,8 +37,14 @@ export const expenseSchema = z
     amount: money('المبلغ').refine((n) => n > 0, 'المبلغ يجب أن يكون أكبر من صفر'),
     note: z.string().max(2000, 'الملاحظة طويلة جداً').optional().nullable(),
     shared: z.boolean(),
+    payment_method: z.enum(['cash', 'credit']),
+    supplier_name: z.string().trim().max(150, 'اسم المورد طويل جداً').nullable(),
   })
   .superRefine((v, ctx) => {
+    if (v.payment_method === 'credit') {
+      if (v.kind !== 'purchase') ctx.addIssue({ code: 'custom', path: ['payment_method'], message: 'الآجل للمشتريات فقط' });
+      if (!v.supplier_name) ctx.addIssue({ code: 'custom', path: ['supplier_name'], message: 'اسم المورد مطلوب عند الشراء بالآجل' });
+    }
     if (v.kind === 'purchase') {
       if (v.quantity == null) ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'الكمية مطلوبة' });
       if (!v.unit) ctx.addIssue({ code: 'custom', path: ['unit'], message: 'الوحدة مطلوبة' });
@@ -82,3 +88,15 @@ export function fieldErrors(err: z.ZodError): Record<string, string> {
   }
   return out;
 }
+
+export const paymentSchema = z.object({
+  pay_date: isoDate,
+  amount: money('المبلغ').refine((n) => n > 0, 'المبلغ يجب أن يكون أكبر من صفر'),
+  note: z.string().max(2000, 'الملاحظة طويلة جداً').nullable(),
+});
+
+export const openingSchema = z.object({
+  opening_debit: money('المدين'),
+  opening_credit: money('الدائن'),
+  opening_date: isoDate.nullable(),
+});

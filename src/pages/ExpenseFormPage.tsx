@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Save, Link2, Zap, ShoppingCart } from 'lucide-react';
+import { Save, Link2, Zap, ShoppingCart, Banknote, Clock } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { getExpense, getExpenseGroupTotal, getShopPartner, getSuggestions, saveExpense } from '../lib/api';
+import { getExpense, getExpenseGroupTotal, getShopPartner, getSuggestions, listSuppliers, saveExpense } from '../lib/api';
 import { errorMessage } from '../lib/errors';
 import { todayISO } from '../lib/dates';
 import { formatIQD, formatNumber, formatQty, parseAmount, parseDecimal } from '../lib/format';
@@ -11,7 +11,7 @@ import { expenseSchema, fieldErrors } from '../lib/schemas';
 import { Page } from '../components/Layout';
 import { Autocomplete } from '../components/Autocomplete';
 import { ErrorBox, Field, MoneyInput, PageLoader, Segmented, Spinner, Toggle } from '../components/ui';
-import type { Expense, ExpenseKind, Suggestions } from '../types';
+import type { Expense, ExpenseKind, PaymentMethod, Suggestions } from '../types';
 
 const DEFAULT_UNITS = ['كغم', 'غرام', 'قطعة', 'كارتون', 'لتر', 'كيس', 'طبقة', 'علبة', 'ربطة', 'صندوق', 'قنينة', 'درزن'];
 const DEFAULT_QUICK = ['إيجار', 'أجور بلدية', 'كهرباء', 'مولدة', 'غاز', 'ماء', 'رواتب', 'صيانة', 'نقل', 'إنترنت'];
@@ -39,6 +39,9 @@ export default function ExpenseFormPage() {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [shared, setShared] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [supplierName, setSupplierName] = useState('');
+  const [supplierNames, setSupplierNames] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [sugg, setSugg] = useState<Suggestions>({ quick: [], purchase: [], units: [] });
@@ -46,6 +49,13 @@ export default function ExpenseFormPage() {
   useEffect(() => {
     getSuggestions().then(setSugg).catch(() => undefined);
   }, []);
+
+  // موردو هذا المحل للإكمال التلقائي
+  useEffect(() => {
+    listSuppliers(shopId)
+      .then((l) => setSupplierNames(l.map((x) => x.name)))
+      .catch(() => undefined);
+  }, [shopId]);
 
   useEffect(() => {
     if (!shop.share_partner_id) return;
@@ -71,6 +81,8 @@ export default function ExpenseFormPage() {
         setUnit(e.unit ?? '');
         setNote(e.note ?? '');
         setShared(group.shared);
+        setPaymentMethod(e.payment_method ?? 'cash');
+        setSupplierName(e.supplier?.name ?? '');
         // في المشترك نعرض المبلغ والكمية الكليين (مجموع المحلين)
         setAmount(formatNumber(group.amount));
         const q = group.shared ? group.quantity : e.quantity;
@@ -106,6 +118,8 @@ export default function ExpenseFormPage() {
       amount: parseAmount(amount) ?? undefined,
       note: note.trim() || null,
       shared: Boolean(partnerName) && shared,
+      payment_method: kind === 'purchase' ? paymentMethod : 'cash',
+      supplier_name: kind === 'purchase' && paymentMethod === 'credit' ? supplierName.trim() || null : null,
     });
     if (!parsed.success) {
       setErrors(fieldErrors(parsed.error));
@@ -126,6 +140,8 @@ export default function ExpenseFormPage() {
         amount: v.amount,
         note: v.note ?? null,
         shared: v.shared,
+        paymentMethod: v.payment_method,
+        supplierName: v.supplier_name,
       });
       toast(v.shared ? `تم الحفظ وقسمة المبلغ مع ${partnerName}` : isEdit ? 'تم حفظ التعديل' : 'تم حفظ المصروف');
       navigate(`/shop/${shopId}?tab=expenses`, { replace: true });
@@ -206,6 +222,41 @@ export default function ExpenseFormPage() {
               </p>
             )}
 
+            {kind === 'purchase' && (
+              <div className="space-y-3">
+                <div>
+                  <p className="field-label">طريقة الدفع</p>
+                  <Segmented<PaymentMethod>
+                    value={paymentMethod}
+                    onChange={setPaymentMethod}
+                    options={[
+                      { value: 'cash', label: <span className="inline-flex items-center gap-1.5"><Banknote className="icon-sm" /> نقد</span> },
+                      { value: 'credit', label: <span className="inline-flex items-center gap-1.5"><Clock className="icon-sm" /> آجل</span> },
+                    ]}
+                  />
+                </div>
+                {paymentMethod === 'credit' && (
+                  <div className="animate-fade-up space-y-2">
+                    <Field label="اسم المورد" error={errors.supplier_name}>
+                      {(fid) => (
+                        <Autocomplete
+                          id={fid}
+                          value={supplierName}
+                          onChange={setSupplierName}
+                          suggestions={supplierNames}
+                          placeholder="مثال: أبو علي للدواجن"
+                          invalid={!!errors.supplier_name}
+                        />
+                      )}
+                    </Field>
+                    <p className="rounded-2xl bg-accent/10 px-4 py-2 text-xs leading-relaxed text-muted">
+                      يُحسب مصروفاً في تاريخ الشراء، ويُضاف المبلغ إلى ذمة المورد. التسديد لاحقاً من شاشة «الموردون والذمم» لا يُحسب مصروفاً مرة ثانية.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
             <Field label="التاريخ" error={errors.exp_date}>
               {(fid) => <input id={fid} type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />}
             </Field>
@@ -239,6 +290,9 @@ export default function ExpenseFormPage() {
                     <div className="num font-extrabold">{formatIQD(iAmOrigin ? partnerShare : myShare)}</div>
                     {kind === 'purchase' && nQty ? <div className="text-xs text-muted"><span className="num">{formatQty(nQty / 2)}</span> {unit}</div> : null}
                   </div>
+                  {kind === 'purchase' && paymentMethod === 'credit' && (
+                    <p className="col-span-2 text-xs text-muted">آجل: نصف الدين في ذمة كل محل للمورد نفسه.</p>
+                  )}
                   {isEdit && original?.shared_group_id && (
                     <p className="col-span-2 text-xs text-accent">التعديل يُطبّق على السجلين في المحلين.</p>
                   )}

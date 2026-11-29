@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Plus, FileSpreadsheet, Trash2, Pencil, Link2, Wallet, Receipt, TrendingUp } from 'lucide-react';
+import { Plus, FileSpreadsheet, Trash2, Pencil, Link2, Wallet, Receipt, TrendingUp, Clock, SlidersHorizontal, Users } from 'lucide-react';
+import { SuppliersTab } from '../components/SuppliersTab';
+import { ShopSettingsModal } from '../components/ShopSettingsModal';
+import { BalanceCard } from '../components/BalanceCard';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useAsync } from '../hooks/useAsync';
@@ -19,19 +22,30 @@ import { ExportBar } from '../components/ExportBar';
 import { PrintableShopReport } from '../components/Printable';
 import type { Expense, Revenue, ShopReport } from '../types';
 
-type Tab = 'revenues' | 'expenses' | 'report';
+type Tab = 'revenues' | 'expenses' | 'report' | 'suppliers';
 
 export default function ShopPage() {
   const shopId = Number(useParams().shopId);
-  const { shopById, canEditShop } = useAuth();
+  const { shopById, canEditShop, isOwner } = useAuth();
   const shop = shopById(shopId)!;
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const canEdit = canEditShop(shopId);
   const [params, setParams] = useSearchParams();
   const tab = (params.get('tab') as Tab) || 'revenues';
   const [period, setPeriod] = usePeriod('shop', 'month');
 
   return (
-    <Page title={shop.name} backTo="/">
+    <Page
+      title={shop.name}
+      backTo="/"
+      actions={
+        isOwner ? (
+          <button className="btn-icon hover:bg-fg/10" onClick={() => setSettingsOpen(true)} aria-label="إعدادات المحل" title="إعدادات المحل (الرصيد الافتتاحي)">
+            <SlidersHorizontal className="icon" />
+          </button>
+        ) : undefined
+      }
+    >
       <div className="space-y-4">
         <Segmented
           value={tab}
@@ -40,14 +54,18 @@ export default function ShopPage() {
             { value: 'revenues', label: 'الإيرادات' },
             { value: 'expenses', label: 'المصاريف' },
             { value: 'report', label: 'التقرير' },
+            { value: 'suppliers', label: 'الذمم' },
           ]}
         />
-        <PeriodPicker value={period} onChange={setPeriod} />
+        {/* الذمم تراكمية (كل الفترات) فلا حاجة لاختيار فترة */}
+        {tab !== 'suppliers' && <PeriodPicker value={period} onChange={setPeriod} />}
 
         {tab === 'revenues' && <RevenuesTab shopId={shopId} from={period.from} to={period.to} canEdit={canEdit} />}
         {tab === 'expenses' && <ExpensesTab shopId={shopId} from={period.from} to={period.to} canEdit={canEdit} />}
         {tab === 'report' && <ReportTab shopId={shopId} from={period.from} to={period.to} />}
+        {tab === 'suppliers' && <SuppliersTab shopId={shopId} canEdit={canEdit} />}
       </div>
+      {settingsOpen && <ShopSettingsModal shopId={shopId} onClose={() => setSettingsOpen(false)} />}
     </Page>
   );
 }
@@ -205,6 +223,9 @@ function ExpensesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
           </Link>
         </div>
       )}
+      <Link to={`/shop/${shopId}?tab=suppliers`} replace className="btn-ghost w-full">
+        <Users className="icon text-accent" /> الموردون والذمم (المشتريات الآجلة والتسديدات)
+      </Link>
 
       <div className="grid grid-cols-3 gap-3">
         <StatCard label="الإجمالي" value={formatIQD(sum.total)} tone="loss" />
@@ -231,6 +252,11 @@ function ExpensesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-lg font-bold">{e.name}</span>
                     <span className="badge">{e.kind === 'quick' ? 'سريع' : 'مشتريات'}</span>
+                    {e.payment_method === 'credit' && (
+                      <span className="badge border-loss/40 bg-loss/10 text-loss">
+                        <Clock className="icon-sm" /> آجل{e.supplier?.name ? ` — ${e.supplier.name}` : ''}
+                      </span>
+                    )}
                     {e.shared_group_id && (
                       <span className="badge-accent">
                         <Link2 className="icon-sm" /> مشترك{partner ? ` مع ${partner.name}` : ''}
@@ -326,6 +352,14 @@ export function ShopReportView({ r }: { r: ShopReport }) {
         <StatCard label="مصاريف سريعة" value={formatIQD(r.expenses.quick)} />
         <StatCard label="مشتريات" value={formatIQD(r.expenses.purchase)} />
         <StatCard label="منها مشتركة" value={formatIQD(r.expenses.shared)} />
+      </div>
+
+      <BalanceCard r={r} />
+
+      <div className="grid grid-cols-2 gap-3">
+        <StatCard label="مشتريات آجلة في الفترة" value={formatIQD(r.expenses.credit)} icon={<Clock className="icon-sm" />} sub="محسوبة ضمن المصاريف" />
+        <StatCard label="تسديدات للموردين في الفترة" value={formatIQD(r.supplier_payments)} sub="ليست مصروفاً جديداً" />
+        <StatCard big label="المتبقي للموردين الآن (الذمم)" value={formatIQD(r.payables)} tone={r.payables > 0 ? 'loss' : 'default'} />
       </div>
 
       <div className="card">

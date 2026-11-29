@@ -3,6 +3,7 @@ export type Theme = 'gold' | 'royal' | 'night' | 'emerald' | 'light';
 export type FontSize = 'sm' | 'md' | 'lg';
 export type RevenueSource = 'manual' | 'excel';
 export type ExpenseKind = 'quick' | 'purchase';
+export type PaymentMethod = 'cash' | 'credit';
 
 export interface Shop {
   id: number;
@@ -10,6 +11,10 @@ export interface Shop {
   sort_order: number;
   share_partner_id: number | null;
   active: boolean;
+  /** رصيد افتتاحي: مدين (ما للمحل) ودائن (ما على المحل) */
+  opening_debit: number;
+  opening_credit: number;
+  opening_date: string | null;
 }
 
 export interface Profile {
@@ -63,6 +68,9 @@ export interface Expense {
   note: string | null;
   shared_group_id: string | null;
   shared_origin: boolean;
+  payment_method: PaymentMethod;
+  supplier_id: string | null;
+  supplier?: { name: string } | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -94,11 +102,29 @@ export interface ShopReport {
   to: string;
   net: number;
   revenue: { total: number; cash: number; delivery: number; credit: number; days: number; excel_days: number };
-  expenses: { total: number; quick: number; purchase: number; shared: number; count: number };
+  expenses: { total: number; quick: number; purchase: number; shared: number; count: number; credit: number };
+  balance: ShopBalance;
+  /** المتبقي للموردين حالياً (كل الفترات) */
+  payables: number;
+  /** تسديدات الموردين خلال الفترة (ليست مصروفاً) */
+  supplier_payments: number;
   top_expenses: { name: string; kind: ExpenseKind; amount: number; count: number }[];
   daily: DailyPoint[];
   categories: { category: string; qty: number; amount: number; items: number }[];
   items: { category: string; item: string; qty: number; amount: number }[];
+}
+
+export interface ShopBalance {
+  opening_debit: number;
+  opening_credit: number;
+  opening_date: string | null;
+  opening_net: number;
+  carried_net: number;
+  period_net: number;
+  effective_from: string | null;
+  clamped: boolean;
+  before_opening: boolean;
+  closing: number | null;
 }
 
 export interface OverallReport {
@@ -112,8 +138,9 @@ export interface OverallReport {
     expenses: number;
     net: number;
     shops: number;
+    payables: number;
   };
-  shops: ShopSummaryRow[];
+  shops: (ShopSummaryRow & { payables: number })[];
   daily: DailyPoint[];
 }
 
@@ -139,4 +166,62 @@ export interface Suggestions {
   quick: string[];
   purchase: { name: string; unit: string | null }[];
   units: string[];
+}
+
+export interface Supplier {
+  id: string;
+  shop_id: number;
+  name: string;
+}
+
+export interface SupplierBalance {
+  supplier_id: string;
+  name: string;
+  purchases: number;
+  payments: number;
+  balance: number;
+  last_date: string | null;
+}
+
+export interface StatementRow {
+  type: 'purchase' | 'payment';
+  id: string;
+  d: string;
+  created_at: string;
+  description: string;
+  quantity: number | null;
+  unit: string | null;
+  note: string | null;
+  debit: number;
+  credit: number;
+  shared: boolean;
+}
+
+export interface SupplierStatement {
+  supplier: { id: string; name: string; shop_id: number; shop_name: string };
+  rows: StatementRow[];
+  purchases: number;
+  payments: number;
+  balance: number;
+}
+
+export interface SupplierPayment {
+  id: string;
+  shop_id: number;
+  supplier_id: string;
+  pay_date: string;
+  amount: number;
+  note: string | null;
+  deleted_at: string | null;
+  supplier?: { name: string } | null;
+}
+
+export interface AppConfig {
+  latest_version_code: number;
+  latest_version_name: string | null;
+  min_version_code: number;
+  apk_url: string | null;
+  apk_path: string | null;
+  release_notes: string | null;
+  updated_at: string;
 }

@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
-import type { OverallReport, ShopReport } from '../types';
+import type { OverallReport, ShopReport, SupplierBalance, SupplierStatement } from '../types';
+import { statementDescription } from '../lib/export/excel';
+import { BALANCE_EXPLANATION, balanceLabel } from './BalanceCard';
 import { formatDate, formatDateTime } from '../lib/dates';
 import { formatIQD, formatNet, formatNumber, formatQty } from '../lib/format';
 
@@ -77,7 +79,39 @@ export function PrintableShopReport({ r }: { r: ShopReport }) {
         <Box label="مصاريف سريعة" value={formatIQD(r.expenses.quick)} />
         <Box label="مشتريات" value={formatIQD(r.expenses.purchase)} />
         <Box label="منها مشتركة" value={formatIQD(r.expenses.shared)} />
+        <Box label="مشتريات آجلة في الفترة" value={formatIQD(r.expenses.credit ?? 0)} />
+        <Box label="تسديدات للموردين (ليست مصروفاً)" value={formatIQD(r.supplier_payments ?? 0)} />
+        <Box label="المتبقي للموردين الآن" value={formatIQD(r.payables ?? 0)} color={r.payables ? RED : undefined} />
       </div>
+
+      {r.balance && (
+        <>
+          <h2 style={s.h2}>الرصيد</h2>
+          {r.balance.before_opening ? (
+            <p>الفترة قبل تاريخ الرصيد الافتتاحي، لا يُحسب لها رصيد.</p>
+          ) : (
+            <table style={s.table}>
+              <tbody>
+                {[
+                  [`الرصيد الافتتاحي ${r.balance.opening_date ? `(${formatDate(r.balance.opening_date)})` : '(من البداية)'} — مدين ${formatNumber(r.balance.opening_debit)} / دائن ${formatNumber(r.balance.opening_credit)}`, r.balance.opening_net],
+                  ['الحركة قبل بداية الفترة', r.balance.carried_net],
+                  ['صافي الفترة', r.balance.period_net],
+                  ['الرصيد الختامي', r.balance.closing ?? 0],
+                ].map(([label, v], i) => (
+                  <tr key={i}>
+                    <td style={{ ...s.td, fontWeight: i === 3 ? 800 : 400 }}>{label}</td>
+                    <td style={{ ...s.td, ...s.num, fontWeight: 800, color: (v as number) > 0 ? GREEN : (v as number) < 0 ? RED : undefined }}>
+                      {formatNet(v as number)}
+                    </td>
+                    <td style={{ ...s.td, color: '#7a6a45', fontSize: 12 }}>{balanceLabel(v as number)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p style={{ fontSize: 11, color: '#7a6a45', marginTop: 6, lineHeight: 1.7 }}>{BALANCE_EXPLANATION}</p>
+        </>
+      )}
 
       {r.top_expenses.length > 0 && (
         <>
@@ -202,6 +236,7 @@ export function PrintableOverallReport({ r }: { r: OverallReport }) {
         <Box label="نقد" value={formatIQD(r.totals.cash)} />
         <Box label="توصيل" value={formatIQD(r.totals.delivery)} />
         <Box label="آجل" value={formatIQD(r.totals.credit)} />
+        <Box label="مجموع الذمم للموردين" value={formatIQD(r.totals.payables ?? 0)} color={r.totals.payables ? RED : undefined} />
       </div>
 
       <h2 style={s.h2}>مقارنة المحلات (من الأكثر ربحاً إلى الأكثر خسارة)</h2>
@@ -213,6 +248,7 @@ export function PrintableOverallReport({ r }: { r: OverallReport }) {
             <th style={s.th}>الإيرادات</th>
             <th style={s.th}>المصاريف</th>
             <th style={s.th}>الصافي</th>
+            <th style={s.th}>الذمم</th>
           </tr>
         </thead>
         <tbody>
@@ -223,6 +259,7 @@ export function PrintableOverallReport({ r }: { r: OverallReport }) {
               <td style={{ ...s.td, ...s.num }}>{formatNumber(sh.revenue)}</td>
               <td style={{ ...s.td, ...s.num }}>{formatNumber(sh.expenses)}</td>
               <td style={{ ...s.td, ...s.num, color: sh.net >= 0 ? GREEN : RED, fontWeight: 800 }}>{formatNet(sh.net)}</td>
+              <td style={{ ...s.td, ...s.num }}>{formatNumber(sh.payables ?? 0)}</td>
             </tr>
           ))}
           <tr>
@@ -232,7 +269,88 @@ export function PrintableOverallReport({ r }: { r: OverallReport }) {
             <td style={{ ...s.td, ...s.num, fontWeight: 800 }}>{formatNumber(r.totals.revenue)}</td>
             <td style={{ ...s.td, ...s.num, fontWeight: 800 }}>{formatNumber(r.totals.expenses)}</td>
             <td style={{ ...s.td, ...s.num, fontWeight: 800, color: netColor }}>{formatNet(r.totals.net)}</td>
+            <td style={{ ...s.td, ...s.num, fontWeight: 800 }}>{formatNumber(r.totals.payables ?? 0)}</td>
           </tr>
+        </tbody>
+      </table>
+      <Footer />
+    </div>
+  );
+}
+
+export function PrintableSuppliers({ shopName, rows }: { shopName: string; rows: SupplierBalance[] }) {
+  const total = rows.reduce((a, r) => a + r.balance, 0);
+  return (
+    <div style={s.page}>
+      <Header title="الموردون والذمم" subtitle={shopName} period={formatDate(new Date().toISOString().slice(0, 10))} />
+      <div style={{ ...s.box, marginBottom: 12, borderColor: RED, background: '#fef2f2' }}>
+        <div style={s.boxLabel}>مجموع المتبقي للموردين</div>
+        <div style={{ ...s.boxValue, fontSize: 24, color: RED }}>{formatIQD(total)}</div>
+      </div>
+      <table style={s.table}>
+        <thead>
+          <tr>
+            <th style={s.th}>المورد</th>
+            <th style={s.th}>المشتريات الآجلة</th>
+            <th style={s.th}>التسديدات</th>
+            <th style={s.th}>المتبقي</th>
+            <th style={s.th}>آخر حركة</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.supplier_id}>
+              <td style={{ ...s.td, fontWeight: 700 }}>{r.name}</td>
+              <td style={{ ...s.td, ...s.num }}>{formatNumber(r.purchases)}</td>
+              <td style={{ ...s.td, ...s.num }}>{formatNumber(r.payments)}</td>
+              <td style={{ ...s.td, ...s.num, fontWeight: 800, color: r.balance > 0 ? RED : undefined }}>{formatNumber(r.balance)}</td>
+              <td style={{ ...s.td, ...s.num }}>{r.last_date ? formatDate(r.last_date) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Footer />
+    </div>
+  );
+}
+
+export function PrintableStatement({ st }: { st: SupplierStatement }) {
+  let running = 0;
+  return (
+    <div style={s.page}>
+      <Header title={`كشف حساب: ${st.supplier.name}`} subtitle={st.supplier.shop_name} period={formatDate(new Date().toISOString().slice(0, 10))} />
+      <div style={s.grid}>
+        <Box label="المشتريات الآجلة (مدين)" value={formatIQD(st.purchases)} />
+        <Box label="التسديدات (دائن)" value={formatIQD(st.payments)} color={GREEN} />
+        <Box label="المتبقي في الذمة" value={formatIQD(st.balance)} color={st.balance > 0 ? RED : undefined} />
+      </div>
+      <h2 style={s.h2}>الحركات</h2>
+      <table style={s.table}>
+        <thead>
+          <tr>
+            <th style={s.th}>التاريخ</th>
+            <th style={s.th}>البيان</th>
+            <th style={s.th}>مدين</th>
+            <th style={s.th}>دائن</th>
+            <th style={s.th}>الرصيد</th>
+          </tr>
+        </thead>
+        <tbody>
+          {st.rows.map((r) => {
+            running += r.debit - r.credit;
+            return (
+              <tr key={r.type + r.id}>
+                <td style={{ ...s.td, ...s.num }}>{formatDate(r.d)}</td>
+                <td style={s.td}>
+                  {statementDescription(r)}
+                  {r.note && <div style={{ fontSize: 11, color: '#7a6a45' }}>{r.note}</div>}
+                </td>
+                <td style={{ ...s.td, ...s.num }}>{r.debit ? formatNumber(r.debit) : ''}</td>
+                <td style={{ ...s.td, ...s.num, color: GREEN }}>{r.credit ? formatNumber(r.credit) : ''}</td>
+                <td style={{ ...s.td, ...s.num, fontWeight: 700 }}>{formatNumber(running)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <Footer />

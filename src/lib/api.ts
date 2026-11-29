@@ -1,8 +1,14 @@
 import { supabase } from './supabase';
 import { functionErrorMessage } from './errors';
 import type {
+  AppConfig,
   AuditEntry,
   Expense,
+  PaymentMethod,
+  Supplier,
+  SupplierBalance,
+  SupplierPayment,
+  SupplierStatement,
   ExpenseKind,
   ManagedUser,
   OverallReport,
@@ -94,7 +100,7 @@ export async function listExpenses(shopId: number, from: string, to: string): Pr
   return check(
     await supabase
       .from('expenses')
-      .select('*')
+      .select('*, supplier:suppliers(name)')
       .eq('shop_id', shopId)
       .is('deleted_at', null)
       .gte('exp_date', from)
@@ -105,7 +111,9 @@ export async function listExpenses(shopId: number, from: string, to: string): Pr
 }
 
 export async function getExpense(id: string): Promise<Expense | null> {
-  return check(await supabase.from('expenses').select('*').eq('id', id).is('deleted_at', null).maybeSingle()) as Expense | null;
+  return check(
+    await supabase.from('expenses').select('*, supplier:suppliers(name)').eq('id', id).is('deleted_at', null).maybeSingle(),
+  ) as Expense | null;
 }
 
 export interface SaveExpenseParams {
@@ -119,6 +127,8 @@ export interface SaveExpenseParams {
   amount: number;
   note: string | null;
   shared: boolean;
+  paymentMethod: PaymentMethod;
+  supplierName: string | null;
 }
 
 export async function saveExpense(p: SaveExpenseParams): Promise<string> {
@@ -134,6 +144,8 @@ export async function saveExpense(p: SaveExpenseParams): Promise<string> {
       p_amount: p.amount,
       p_note: p.note,
       p_shared: p.shared,
+      p_payment_method: p.paymentMethod,
+      p_supplier_name: p.paymentMethod === 'credit' ? p.supplierName : null,
     }),
   ) as string;
 }
@@ -164,12 +176,18 @@ export async function reportOverall(from: string, to: string): Promise<OverallRe
 }
 
 // ---------------- سلة المحذوفات (المالك) ----------------
-export async function listDeleted(): Promise<{ revenues: Revenue[]; expenses: Expense[] }> {
-  const [r, e] = await Promise.all([
+export async function listDeleted(): Promise<{ revenues: Revenue[]; expenses: Expense[]; payments: SupplierPayment[] }> {
+  const [r, e, p] = await Promise.all([
     supabase.from('revenues').select('*').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(200),
     supabase.from('expenses').select('*').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(300),
+    supabase
+      .from('supplier_payments')
+      .select('*, supplier:suppliers(name)')
+      .not('deleted_at', 'is', null)
+      .order('deleted_at', { ascending: false })
+      .limit(200),
   ]);
-  return { revenues: check(r) as Revenue[], expenses: check(e) as Expense[] };
+  return { revenues: check(r) as Revenue[], expenses: check(e) as Expense[], payments: check(p) as SupplierPayment[] };
 }
 
 // ---------------- سجل التعديلات (المالك) ----------------
@@ -240,4 +258,67 @@ export async function getExpenseGroupTotal(id: string): Promise<{ amount: number
 /** المحل الشريك للمصاريف المشتركة (الاسم فقط) */
 export async function getShopPartner(shopId: number): Promise<{ id: number; name: string } | null> {
   return check(await supabase.rpc('shop_partner', { p_shop_id: shopId })) as { id: number; name: string } | null;
+}
+
+// ---------------- الموردون والذمم ----------------
+export async function listSuppliers(shopId: number): Promise<Supplier[]> {
+  return check(await supabase.from('suppliers').select('id, shop_id, name').eq('shop_id', shopId).order('name')) as Supplier[];
+}
+
+export async function supplierBalances(shopId: number): Promise<SupplierBalance[]> {
+  return check(await supabase.rpc('supplier_balances', { p_shop_id: shopId })) as SupplierBalance[];
+}
+
+export async function supplierStatement(supplierId: string): Promise<SupplierStatement> {
+  return check(await supabase.rpc('supplier_statement', { p_supplier_id: supplierId })) as SupplierStatement;
+}
+
+export async function saveSupplierPayment(p: { id?: string | null; supplierId: string; date: string; amount: number; note: string | null }) {
+  return check(
+    await supabase.rpc('save_supplier_payment', {
+      p_id: p.id ?? null,
+      p_supplier_id: p.supplierId,
+      p_date: p.date,
+      p_amount: p.amount,
+      p_note: p.note,
+    }),
+  ) as string;
+}
+
+export async function deleteSupplierPayment(id: string): Promise<void> {
+  check(await supabase.rpc('delete_supplier_payment', { p_id: id }));
+}
+
+export async function restoreSupplierPayment(id: string): Promise<void> {
+  check(await supabase.rpc('restore_supplier_payment', { p_id: id }));
+}
+
+// ---------------- الرصيد الافتتاحي (المالك) ----------------
+export async function updateShopOpening(shopId: number, v: { opening_debit: number; opening_credit: number; opening_date: string | null }) {
+  const { data, error } = await supabase.from('shops').update(v).eq('id', shopId).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('FORBIDDEN');
+}
+
+// ---------------- تحديث التطبيق ----------------
+export async function getAppConfig(): Promise<AppConfig | null> {
+  return check(await supabase.from('app_config').select('*').eq('id', 1).maybeSingle()) as AppConfig | null;
+}
+
+export async function updateAppConfig(patch: Partial<Omit<AppConfig, 'updated_at'>>) {
+  const { data, error } = await supabase.from('app_config').update(patch).eq('id', 1).select('*');
+  if (error) throw error;
+  if (!data?.length) throw new Error('FORBIDDEN');
+  return data[0] as AppConfig;
+}
+
+/** رفع ملف APK إلى bucket التخزين العام "apk" (المالك فقط) ويُرجع الرابط العام */
+export async function uploadApk(file: File, path: string): Promise<string> {
+  const { error } = await supabase.storage.from('apk').upload(path, file, {
+    contentType: 'application/vnd.android.package-archive',
+    upsert: true,
+    cacheControl: '3600',
+  });
+  if (error) throw error;
+  return supabase.storage.from('apk').getPublicUrl(path).data.publicUrl;
 }

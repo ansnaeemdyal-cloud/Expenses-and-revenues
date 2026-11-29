@@ -13,6 +13,9 @@ const TABLES: Record<string, string> = {
   expenses: 'المصاريف',
   shops: 'المحلات',
   users: 'المستخدمون',
+  suppliers: 'الموردون',
+  supplier_payments: 'تسديدات الموردين',
+  app_config: 'تحديث التطبيق',
 };
 
 const ACTIONS: Record<AuditEntry['action'], { label: string; cls: string }> = {
@@ -46,6 +49,17 @@ const FIELD_NAMES: Record<string, string> = {
   can_view_total: 'يرى الإجمالي',
   shops: 'المحلات',
   op: 'العملية',
+  payment_method: 'طريقة الدفع',
+  supplier_id: 'المورد',
+  pay_date: 'تاريخ التسديد',
+  opening_debit: 'رصيد افتتاحي مدين',
+  opening_credit: 'رصيد افتتاحي دائن',
+  opening_date: 'تاريخ الرصيد الافتتاحي',
+  latest_version_code: 'آخر إصدار',
+  latest_version_name: 'اسم الإصدار',
+  min_version_code: 'أقل إصدار مسموح',
+  apk_url: 'رابط APK',
+  release_notes: 'ملاحظات الإصدار',
 };
 const HIDDEN = new Set(['updated_at', 'updated_by', 'created_at', 'created_by', 'deleted_by', 'id']);
 const PAGE_SIZE = 40;

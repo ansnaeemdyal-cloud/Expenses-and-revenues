@@ -49,6 +49,13 @@ export default function OverallReportPage() {
               <StatCard label="توصيل" value={formatIQD(r.totals.delivery)} />
               <StatCard label="آجل" value={formatIQD(r.totals.credit)} />
               <StatCard label="عدد المحلات" value={formatNumber(r.totals.shops)} />
+              <StatCard
+                big
+                label="مجموع الذمم للموردين (كل المحلات)"
+                value={formatIQD(r.totals.payables ?? 0)}
+                tone={r.totals.payables ? 'loss' : 'default'}
+                sub="المتبقي حالياً من المشتريات الآجلة بعد التسديدات"
+              />
             </div>
 
             <div className="card">
@@ -65,6 +72,7 @@ export default function OverallReportPage() {
                         <div className="truncate font-bold">{s.shop_name}</div>
                         <div className="text-xs text-muted">
                           إيراد <span className="num">{formatNumber(s.revenue)}</span> · مصروف <span className="num">{formatNumber(s.expenses)}</span>
+                          {s.payables ? <> · ذمم <span className="num text-loss">{formatNumber(s.payables)}</span></> : null}
                         </div>
                       </div>
                       <NetValue value={s.net} className="text-sm" />
@@ -85,6 +93,7 @@ export default function OverallReportPage() {
                       <th>الإيرادات</th>
                       <th>المصاريف</th>
                       <th>الصافي</th>
+                      <th>الذمم</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -101,6 +110,7 @@ export default function OverallReportPage() {
                         <td className="whitespace-nowrap">
                           <NetValue value={s.net} />
                         </td>
+                        <td className="num whitespace-nowrap text-loss">{formatNumber(s.payables ?? 0)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -114,6 +124,7 @@ export default function OverallReportPage() {
                       <td className="px-3">
                         <NetValue value={r.totals.net} />
                       </td>
+                      <td className="num px-3 text-loss">{formatNumber(r.totals.payables ?? 0)}</td>
                     </tr>
                   </tfoot>
                 </table>

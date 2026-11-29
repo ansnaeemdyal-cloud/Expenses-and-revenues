@@ -7,13 +7,6 @@ import { checkSupabaseConfig } from './src/lib/env';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
-/** owner/repo لفحص التحديثات: من GitHub Actions (GITHUB_REPOSITORY) أو Netlify (REPOSITORY_URL) أو VITE_GITHUB_REPO */
-function githubRepo(): string {
-  const direct = process.env.VITE_GITHUB_REPO || process.env.GITHUB_REPOSITORY;
-  if (direct && /^[\w.-]+\/[\w.-]+$/.test(direct)) return direct;
-  const m = (process.env.REPOSITORY_URL || '').match(/github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/);
-  return m ? `${m[1]}/${m[2]}` : '';
-}
 
 /**
  * يمنع نشر بناء بإعدادات Supabase خاطئة (قيمة توضيحية مثل PROJECT_REF، رابط بمسار، مفتاح سرّي...).
@@ -41,7 +34,6 @@ export default defineConfig({
   base: '/',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
-    __GITHUB_REPO__: JSON.stringify(githubRepo()),
   },
   plugins: [
     supabaseConfigGuard(),
@@ -92,6 +84,6 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
 } as never);
