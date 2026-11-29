@@ -291,6 +291,8 @@ keytool -genkeypair -storetype PKCS12 -keystore naeem-release.jks -alias naeem \
 base64 -w 0 naeem-release.jks > naeem-release.jks.base64.txt   # macOS: base64 -i naeem-release.jks -o naeem-release.jks.base64.txt
 ```
 
+> **نسخ `ANDROID_KEYSTORE_BASE64` من الهاتف:** افتح ملف القيمة ← تحديد الكل ← نسخ ← الصق في السر. البناء يتسامح مع المسافات والأسطر الجديدة والحروف غير المرئية وبادئة `ANDROID_KEYSTORE_BASE64=`. يفك الترميز في أول دقيقة، ويتأكد من كلمة السر والاسم قبل البناء الطويل. إن كانت القيمة ناقصة يطبع الطول المستلم والطول المتوقع (5748 للمفتاح المُرسَل) دون كشف القيمة.
+
 ثم ضع محتوى `naeem-release.jks.base64.txt` في `ANDROID_KEYSTORE_BASE64`، وكلمة السر في `ANDROID_KEYSTORE_PASSWORD` و`ANDROID_KEY_PASSWORD`، و`naeem` في `ANDROID_KEY_ALIAS`.
 
 ---

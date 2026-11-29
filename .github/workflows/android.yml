@@ -88,6 +88,13 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
+      # مبكراً: يفشل خلال ثوانٍ إن كان المفتاح أو كلمة السر خطأ، قبل البناء الطويل
+      - name: Decode keystore
+        env:
+          # طول قيمة المفتاح المُرسَل (للتشخيص فقط، لا يكشف شيئاً)
+          EXPECTED_KEYSTORE_B64_LEN: '5748'
+        run: bash scripts/decode-keystore.sh "$RUNNER_TEMP/release.jks"
+
       - name: Install dependencies
         run: npm ci
 
@@ -140,7 +147,6 @@ jobs:
         run: |
           OUT_NAME="naeem-shops-finance-v${VERSION_NAME}-code${VERSION_CODE}.apk"
           mkdir -p out
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           UNSIGNED=android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$BUILD_TOOLS/zipalign" -p -f 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
