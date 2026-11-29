@@ -4,6 +4,7 @@ import { Plus, FileSpreadsheet, Trash2, Pencil, Link2, Wallet, Receipt, Trending
 import { SuppliersTab } from '../components/SuppliersTab';
 import { ShopSettingsModal } from '../components/ShopSettingsModal';
 import { BalanceCard } from '../components/BalanceCard';
+import { DailyTable } from '../components/DailyTable';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useAsync } from '../hooks/useAsync';
@@ -353,6 +354,8 @@ export function ShopReportView({ r }: { r: ShopReport }) {
         <StatCard label="مشتريات" value={formatIQD(r.expenses.purchase)} />
         <StatCard label="منها مشتركة" value={formatIQD(r.expenses.shared)} />
       </div>
+
+      <DailyTable daily={r.daily} title={`الحركة اليومية — ${r.shop.name}`} />
 
       <BalanceCard r={r} />
 

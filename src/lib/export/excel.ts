@@ -1,5 +1,7 @@
 import type { OverallReport, ShopReport, StatementRow, SupplierBalance, SupplierStatement } from '../../types';
 import { formatDate } from '../dates';
+import { buildDailyRows } from '../daily';
+import type { DailyPoint } from '../../types';
 
 type Row = (string | number | null)[];
 
@@ -53,11 +55,7 @@ export function shopReportToExcel(r: ShopReport): Promise<Blob> {
         ['الرصيد الختامي (موجب = مدين لصالح المحل، سالب = دائن على المحل)', r.balance?.closing ?? ''],
       ],
     },
-    {
-      name: 'يومي',
-      widths: [14, 16, 16, 16],
-      rows: [['التاريخ', 'الإيرادات', 'المصاريف', 'الصافي'], ...r.daily.map((d) => [d.d, d.revenue, d.expenses, d.net])],
-    },
+    { name: 'يومي', widths: [12, 14, 16, 16, 16], rows: dailyRows(r.daily) },
     {
       name: 'أعلى المصاريف',
       widths: [30, 12, 16, 10],
@@ -108,11 +106,12 @@ export function overallReportToExcel(r: OverallReport): Promise<Blob> {
         ['', 'المجموع', r.totals.revenue, r.totals.cash, r.totals.delivery, r.totals.credit, r.totals.expenses, r.totals.net, r.totals.payables ?? 0],
       ],
     },
-    {
-      name: 'يومي',
-      widths: [14, 16, 16, 16],
-      rows: [['التاريخ', 'الإيرادات', 'المصاريف', 'الصافي'], ...r.daily.map((d) => [d.d, d.revenue, d.expenses, d.net])],
-    },
+    { name: 'يومي - كل المحلات', widths: [12, 14, 16, 16, 16], rows: dailyRows(r.daily) },
+    ...(r.daily_by_shop ?? []).map((sh) => ({
+      name: `يومي - ${sh.shop_name}`.slice(0, 31),
+      widths: [12, 14, 16, 16, 16],
+      rows: [[sh.shop_name], [], ...dailyRows(sh.daily)],
+    })),
   ]);
 }
 
@@ -162,4 +161,15 @@ export function statementDescription(r: StatementRow): string {
   if (r.type === 'payment') return 'تسديد';
   const qty = r.quantity != null ? ` (${Number(r.quantity)} ${r.unit ?? ''})` : '';
   return `شراء آجل: ${r.description}${qty}${r.shared ? ' — مشترك' : ''}`;
+}
+
+/** صفوف الحركة اليومية: اليوم، التاريخ، الإيرادات، المصاريف، الصافي، ثم الناتج */
+function dailyRows(daily: DailyPoint[]): Row[] {
+  const { rows, totals } = buildDailyRows(daily);
+  return [
+    ['اليوم', 'التاريخ', 'الإيرادات', 'المصاريف', 'الصافي'],
+    ...rows.map((d) => [d.dayName, d.d, d.revenue, d.expenses, d.net]),
+    [],
+    ['الناتج', '', totals.revenue, totals.expenses, totals.net],
+  ];
 }

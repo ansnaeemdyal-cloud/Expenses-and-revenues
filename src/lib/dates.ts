@@ -101,3 +101,8 @@ export const PERIOD_KIND_LABELS: Record<PeriodKind, string> = {
   month: 'شهري',
   custom: 'من — إلى',
 };
+
+/** "السبت" */
+export function formatDayName(iso: string): string {
+  return format(parseISO(iso), 'EEEE', { locale: ar });
+}

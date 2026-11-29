@@ -142,6 +142,8 @@ export interface OverallReport {
     payables: number;
   };
   shops: (ShopSummaryRow & { payables: number })[];
+  /** الحركة اليومية لكل محل على حدة */
+  daily_by_shop: { shop_id: number; shop_name: string; daily: DailyPoint[] }[];
   daily: DailyPoint[];
 }
 

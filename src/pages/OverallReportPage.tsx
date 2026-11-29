@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { Trophy, Wallet, Receipt, TrendingUp } from 'lucide-react';
+import { Trophy, Wallet, Receipt, TrendingUp, ChevronDown, CalendarDays } from 'lucide-react';
+import { DailyTable } from '../components/DailyTable';
 import { useAsync } from '../hooks/useAsync';
 import { usePeriod } from '../hooks/usePeriod';
 import { reportOverall } from '../lib/api';
-import { formatIQD, formatNumber } from '../lib/format';
+import { formatIQD, formatNet, formatNumber } from '../lib/format';
 import { overallReportToExcel } from '../lib/export/excel';
 import { overallSummaryText } from '../lib/summary';
 import { Page } from '../components/Layout';
@@ -128,6 +129,32 @@ export default function OverallReportPage() {
                     </tr>
                   </tfoot>
                 </table>
+              </div>
+            </div>
+
+            <DailyTable daily={r.daily} title="الحركة اليومية — مجموع كل المحلات" />
+
+            <div className="card">
+              <h3 className="mb-1 flex items-center gap-2 font-extrabold">
+                <CalendarDays className="icon text-accent" /> الحركة اليومية لكل محل
+              </h3>
+              <p className="mb-3 text-xs text-muted">اضغط على المحل لعرض أيامه.</p>
+              <div className="space-y-2">
+                {(r.daily_by_shop ?? []).map((sh) => {
+                  const net = sh.daily.reduce((a, d) => a + d.net, 0);
+                  return (
+                    <details key={sh.shop_id} className="group rounded-2xl border border-line/10 bg-fg/[0.03]">
+                      <summary className="flex cursor-pointer list-none items-center gap-3 p-3">
+                        <span className="flex-1 font-bold">{sh.shop_name}</span>
+                        <span className={`num font-extrabold ${net >= 0 ? 'text-profit' : 'text-loss'}`}>{formatNet(net)}</span>
+                        <ChevronDown className="icon shrink-0 text-muted transition-transform group-open:rotate-180" />
+                      </summary>
+                      <div className="border-t border-line/10 px-1 py-2">
+                        <DailyTable daily={sh.daily} bare />
+                      </div>
+                    </details>
+                  );
+                })}
               </div>
             </div>
 

@@ -220,4 +220,20 @@ do $$ begin
   assert (select min_version_code from public.app_config) = 10, 'owner cannot change app config';
   assert (select count(*) from public.revenues where shop_id = 5 and rev_date = '2025-11-28') = 1, 'owner edited shop 5';
 end $$;
+
+-- التقرير الإجمالي: الحركة اليومية لكل محل
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000001');
+do $$
+declare r jsonb := public.report_overall('2025-11-24', '2025-11-30'); sh jsonb;
+begin
+  assert jsonb_array_length(r->'daily_by_shop') = 5, 'daily per shop for 5 shops';
+  select x into sh from jsonb_array_elements(r->'daily_by_shop') x where (x->>'shop_id')::int = 1;
+  assert jsonb_array_length(sh->'daily') = 7, '7 days';
+  -- مجموع الأيام لكل محل = صافي المحل في المقارنة
+  assert (select sum((d->>'net')::bigint) from jsonb_array_elements(sh->'daily') d)
+       = (select (x->>'net')::bigint from jsonb_array_elements(r->'shops') x where (x->>'shop_id')::int = 1), 'daily sums match';
+end $$;
+select pg_temp.login('00000000-0000-0000-0000-000000000002');
+reset role;
 \echo ALL TESTS PASSED
