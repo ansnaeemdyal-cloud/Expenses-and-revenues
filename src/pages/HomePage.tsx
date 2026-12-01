@@ -1,24 +1,20 @@
 import { Link } from 'react-router-dom';
-import { BarChart3, Users, History, Trash2, Settings, Store, ChevronLeft, Wallet, Receipt, TrendingUp } from 'lucide-react';
+import { BarChart3, Users, History, Trash2, Settings, Store, ChevronLeft } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useAsync } from '../hooks/useAsync';
 import { shopsSummary } from '../lib/api';
 import { formatDateLong, todayISO } from '../lib/dates';
 import { formatIQD } from '../lib/format';
 import { Page } from '../components/Layout';
-import { ErrorBox, NetValue, PageLoader, StatCard, NetLabel } from '../components/ui';
+import { HomeReport } from '../components/HomeReport';
+import { NetValue, NetLabel } from '../components/ui';
 
 const ROLE_NAMES = { admin: 'أدمن', owner: 'المالك', supervisor: 'مشرف', shop_user: 'مستخدم محل' } as const;
 
 export default function HomePage() {
   const { profile, isAdmin, canViewTotal, shops } = useAuth();
   const today = todayISO();
-  const { data, error, loading, reload } = useAsync(() => shopsSummary(today, today), [today]);
-
-  const totals = (data ?? []).reduce(
-    (a, r) => ({ revenue: a.revenue + r.revenue, expenses: a.expenses + r.expenses, net: a.net + r.net }),
-    { revenue: 0, expenses: 0, net: 0 },
-  );
+  const { data } = useAsync(() => shopsSummary(today, today), [today]);
 
   const links = [
     canViewTotal && { to: '/overall', label: 'التقرير الإجمالي', icon: BarChart3 },
@@ -30,30 +26,13 @@ export default function HomePage() {
 
   return (
     <Page title="إجمالي حسابات المطاعم" subtitle={`${profile?.full_name} — ${profile ? ROLE_NAMES[profile.role] : ''}`} back={false}>
-      <section className="mb-5">
-        <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-muted">ملخص اليوم — {formatDateLong(today)}</h2>
-        {loading && !data ? (
-          <PageLoader />
-        ) : error ? (
-          <ErrorBox message={error} onRetry={reload} />
-        ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatCard label="إيرادات اليوم" value={formatIQD(totals.revenue)} tone="accent" icon={<Wallet className="icon-sm" />} />
-            <StatCard label="مصاريف اليوم" value={formatIQD(totals.expenses)} tone="loss" icon={<Receipt className="icon-sm" />} />
-            <StatCard
-              big
-              label={totals.net >= 0 ? 'صافي اليوم (ربح)' : 'صافي اليوم (خسارة)'}
-              value={<NetValue value={totals.net} />}
-              icon={<TrendingUp className="icon-sm" />}
-            />
-          </div>
-        )}
-      </section>
+      {/* أول شيء عند فتح التطبيق: التقرير (افتراضياً أسبوع) */}
+      <HomeReport />
 
       <section className="mb-6">
-        <h2 className="mb-3 text-sm font-bold text-muted">المحلات</h2>
+        <h2 className="mb-3 text-sm font-bold text-muted">المحلات — اليوم {formatDateLong(today)}</h2>
         {shops.length === 0 ? (
-          <div className="card text-center text-muted">لا توجد محلات مسموحة لحسابك. راجع المالك.</div>
+          <div className="card text-center text-muted">لا توجد محلات مسموحة لحسابك. راجع الأدمن.</div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {shops.map((shop, i) => {

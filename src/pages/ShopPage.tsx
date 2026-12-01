@@ -33,7 +33,7 @@ export default function ShopPage() {
   const canEdit = canEditShop(shopId);
   const [params, setParams] = useSearchParams();
   const tab = (params.get('tab') as Tab) || 'revenues';
-  const [period, setPeriod] = usePeriod('shop', 'month');
+  const [period, setPeriod] = usePeriod('shop-v2', 'week');
 
   return (
     <Page

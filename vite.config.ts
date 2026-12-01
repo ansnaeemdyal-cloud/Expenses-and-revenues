@@ -7,6 +7,31 @@ import { checkSupabaseConfig } from './src/lib/env';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
+/** سياسة تحديث الواجهة: إجباري افتراضياً — يُغيَّر إلى false فقط عندما يكون التحديث اختيارياً */
+const updatePolicy = JSON.parse(readFileSync(new URL('./update-policy.json', import.meta.url), 'utf8')) as {
+  mandatory: boolean;
+  message?: string;
+};
+
+/** رقم البناء: الـ commit على Netlify/GitHub، وإلا الوقت (dev محلياً) */
+const BUILD_ID =
+  process.env.COMMIT_REF?.slice(0, 12) || process.env.GITHUB_SHA?.slice(0, 12) || (process.env.NODE_ENV === 'production' ? String(Date.now()) : 'dev');
+
+/** يكتب dist/version.json الذي يفحصه التطبيق لاكتشاف النسخة الجديدة */
+function versionFile(): Plugin {
+  return {
+    name: 'version-file',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ build: BUILD_ID, mandatory: updatePolicy.mandatory !== false, message: updatePolicy.message ?? '' }),
+      });
+    },
+  };
+}
+
 
 /**
  * يمنع نشر بناء بإعدادات Supabase خاطئة (قيمة توضيحية مثل PROJECT_REF، رابط بمسار، مفتاح سرّي...).
@@ -34,9 +59,11 @@ export default defineConfig({
   base: '/',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __BUILD_ID__: JSON.stringify(BUILD_ID),
   },
   plugins: [
     supabaseConfigGuard(),
+    versionFile(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',

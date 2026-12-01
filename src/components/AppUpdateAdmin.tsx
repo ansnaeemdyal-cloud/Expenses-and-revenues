@@ -25,7 +25,7 @@ export function AppUpdateAdmin() {
   const [versionName, setVersionName] = useState('');
   const [versionCode, setVersionCode] = useState('');
   const [notes, setNotes] = useState('');
-  const [forced, setForced] = useState(false);
+  const [forced, setForced] = useState(true); // إجباري افتراضياً
   const [busy, setBusy] = useState<'upload' | 'force' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +64,7 @@ export function AppUpdateAdmin() {
       toast(forced ? 'تم نشر التحديث كتحديث إجباري' : 'تم نشر التحديث (اختياري)');
       setFile(null);
       setNotes('');
-      setForced(false);
+      setForced(true);
       if (fileRef.current) fileRef.current.value = '';
       reload();
     } catch (e) {
@@ -156,7 +156,7 @@ export function AppUpdateAdmin() {
         <Field label="ملاحظات الإصدار (تظهر للمستخدمين)">
           {(id) => <textarea id={id} className="input min-h-[4rem]" maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />}
         </Field>
-        <Toggle checked={forced} onChange={setForced} label="تحديث إجباري" description="يمنع استخدام أي إصدار أقدم حتى يُحدَّث" />
+        <Toggle checked={forced} onChange={setForced} label="تحديث إجباري (الافتراضي)" description="يمنع استخدام أي إصدار أقدم حتى يُحدَّث. أطفئه ليصبح التحديث اختيارياً" />
         {error && <p className="rounded-2xl border border-loss/40 bg-loss/10 p-3 text-sm text-loss">{error}</p>}
         <button className="btn-primary w-full" onClick={publish} disabled={busy !== null || !file}>
           {busy === 'upload' ? <Spinner /> : <Upload className="icon" />} رفع ونشر التحديث

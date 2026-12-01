@@ -15,7 +15,7 @@ import { ExportBar } from '../components/ExportBar';
 import { PrintableOverallReport } from '../components/Printable';
 
 export default function OverallReportPage() {
-  const [period, setPeriod] = usePeriod('overall', 'month');
+  const [period, setPeriod] = usePeriod('overall-v2', 'week');
   const { data: r, error, loading, reload } = useAsync(() => reportOverall(period.from, period.to), [period.from, period.to]);
 
   return (

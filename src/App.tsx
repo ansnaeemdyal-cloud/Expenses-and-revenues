@@ -5,6 +5,7 @@ import { useAuth } from './contexts/AuthContext';
 import { useSettings } from './contexts/SettingsContext';
 import { useAppLock } from './contexts/AppLockContext';
 import { AppUpdateGate } from './components/AppUpdateGate';
+import { WebUpdateGate } from './components/WebUpdateGate';
 import { useIdleLogout, clearLastActive } from './hooks/useIdleLogout';
 import { RequireAuth, RequireAdmin, RequireShop, RequireTotal } from './components/Guards';
 import { PageLoader } from './components/ui';
@@ -82,6 +83,7 @@ export default function App() {
   return (
     <Suspense fallback={<PageLoader />}>
       <AppUpdateGate />
+      <WebUpdateGate />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />
