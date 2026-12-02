@@ -3,6 +3,7 @@ import { Check, Palette, Type, Timer, KeyRound, Info, Fingerprint } from 'lucide
 import { useAppLock } from '../contexts/AppLockContext';
 import { isNative } from '../lib/native/platform';
 import { AppUpdateAdmin } from '../components/AppUpdateAdmin';
+import { DeliveryAppsAdmin } from '../components/DeliveryAppsAdmin';
 import { biometricPossible, biometricStatus, disableBiometric, enableBiometric } from '../lib/native/biometric';
 import { useAuth } from '../contexts/AuthContext';
 import { FONT_SIZES, THEMES, useSettings } from '../contexts/SettingsContext';
@@ -88,6 +89,8 @@ export default function SettingsPage() {
         )}
 
         <BiometricSettings userId={profile?.id ?? ''} />
+
+        {isAdmin && <DeliveryAppsAdmin />}
 
         {isAdmin && <AppUpdateAdmin />}
 

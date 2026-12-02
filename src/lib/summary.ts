@@ -13,7 +13,7 @@ export function shopSummaryText(r: ShopReport): string {
     `   • نقد: ${formatIQD(r.revenue.cash)}`,
     `   • المبيعات: ${formatIQD(r.revenue.sales ?? r.revenue.total)}`,
     `   • منه التطبيقات: ${formatIQD(r.revenue.delivery)}`,
-    ...(r.revenue.extra_income ? [`   • وارد: ${formatIQD(r.revenue.extra_income)}`] : []),
+    ...(r.revenue.extra_income ? [`   • زيادة (وارد): ${formatIQD(r.revenue.extra_income)}`] : []),
     ...(r.revenue.surplus ? [`   • زيادة في الصندوق: ${formatIQD(r.revenue.surplus)}`] : []),
     `🧾 المصاريف: ${formatIQD(r.expenses.total)}`,
     ``,

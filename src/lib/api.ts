@@ -2,6 +2,8 @@ import { supabase } from './supabase';
 import { functionErrorMessage } from './errors';
 import type {
   AppConfig,
+  DeliveryApp,
+  ExtraKind,
   AuditEntry,
   Expense,
   PaymentMethod,
@@ -41,7 +43,14 @@ export async function listRevenues(shopId: number, from: string, to: string): Pr
 }
 
 export async function getRevenue(id: string): Promise<Revenue | null> {
-  return check(await supabase.from('revenues').select('*').eq('id', id).is('deleted_at', null).maybeSingle()) as Revenue | null;
+  return check(
+    await supabase
+      .from('revenues')
+      .select('*, revenue_apps(app_id, amount), revenue_extras(kind, amount, note, sort_order)')
+      .eq('id', id)
+      .is('deleted_at', null)
+      .maybeSingle(),
+  ) as Revenue | null;
 }
 
 export async function getRevenueItemCount(revenueId: string): Promise<number> {
@@ -59,16 +68,16 @@ export interface SaveRevenueParams {
   date: string;
   /** المبيعات */
   sales: number;
-  /** منه التطبيقات */
-  delivery: number;
+  /** التطبيقات بالتفصيل (المجموع = منه التطبيقات) */
+  apps: { app_id: number; amount: number }[];
   wages: number;
   dayExpenses: number;
   shortage: number;
   surplus: number;
   /** النقد الموجود (الجرد): إن أُرسل يحسب الخادم النقص/الزيادة منه */
   cashCounted: number | null;
-  extraIncome: number;
-  extraIncomeNote?: string | null;
+  /** إضافات: زيادة (وارد) أو نقص/عجز (مصروف)، لكل واحدة ملاحظتها */
+  extras: { kind: ExtraKind; amount: number; note: string | null }[];
   note?: string | null;
   source: RevenueSource;
   excelGrandTotal?: number | null;
@@ -83,14 +92,13 @@ export async function saveRevenue(p: SaveRevenueParams): Promise<string> {
       p_shop_id: p.shopId,
       p_date: p.date,
       p_sales: p.sales,
-      p_delivery: p.delivery,
+      p_apps: p.apps.filter((a) => a.amount > 0),
       p_wages: p.wages,
       p_day_expenses: p.dayExpenses,
       p_shortage: p.shortage,
       p_surplus: p.surplus,
       p_cash_counted: p.cashCounted,
-      p_extra_income: p.extraIncome,
-      p_extra_income_note: p.extraIncomeNote ?? null,
+      p_extras: p.extras.filter((x) => x.amount > 0),
       p_note: p.note ?? null,
       p_source: p.source,
       p_excel_grand_total: p.excelGrandTotal ?? null,
@@ -336,4 +344,19 @@ export async function uploadApk(file: File, path: string): Promise<string> {
   });
   if (error) throw error;
   return supabase.storage.from('apk').getPublicUrl(path).data.publicUrl;
+}
+
+// ---------------- تطبيقات التوصيل ----------------
+export async function listDeliveryApps(): Promise<DeliveryApp[]> {
+  return check(await supabase.from('delivery_apps').select('id, name, sort_order, active').order('sort_order').order('id')) as DeliveryApp[];
+}
+
+export async function addDeliveryApp(name: string, sortOrder: number): Promise<void> {
+  check(await supabase.from('delivery_apps').insert({ name: name.trim(), sort_order: sortOrder }));
+}
+
+export async function updateDeliveryApp(id: number, patch: Partial<Pick<DeliveryApp, 'name' | 'active' | 'sort_order'>>): Promise<void> {
+  const { data, error } = await supabase.from('delivery_apps').update(patch).eq('id', id).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('FORBIDDEN');
 }

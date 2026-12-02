@@ -155,10 +155,11 @@ function RevenuesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
                     {r.cash_counted != null && <span>الجرد: <b className="num text-fg">{formatNumber(r.cash_counted)}</b></span>}
                     {r.extra_income > 0 && (
                       <span>
-                        وارد: <b className="num text-profit">{formatNumber(r.extra_income)}</b>
+                        زيادة (وارد): <b className="num text-profit">{formatNumber(r.extra_income)}</b>
                         {r.extra_income_note && <span> ({r.extra_income_note})</span>}
                       </span>
                     )}
+                    {r.deficit > 0 && <span>نقص (عجز): <b className="num text-loss">{formatNumber(r.deficit)}</b></span>}
                     {r.credit > 0 && <span>آجل (قديم): <b className="num text-fg">{formatNumber(r.credit)}</b></span>}
                   </div>
                   <div className="mt-1 text-sm">
@@ -372,12 +373,13 @@ export function ShopReportView({ r }: { r: ShopReport }) {
         <StatCard label="نقد" value={formatIQD(r.revenue.cash)} />
         <StatCard label="التطبيقات" value={formatIQD(r.revenue.delivery)} />
         <StatCard label="المبيعات" value={formatIQD(r.revenue.sales ?? r.revenue.total)} />
-        {r.revenue.extra_income > 0 && <StatCard label="الوارد" value={formatIQD(r.revenue.extra_income)} tone="profit" />}
+        {r.revenue.extra_income > 0 && <StatCard label="زيادة (وارد)" value={formatIQD(r.revenue.extra_income)} tone="profit" />}
         {r.revenue.surplus > 0 && <StatCard label="زيادة في الصندوق" value={formatIQD(r.revenue.surplus)} tone="profit" />}
         {r.revenue.credit > 0 && <StatCard label="آجل (قديم)" value={formatIQD(r.revenue.credit)} />}
         {r.expenses.wages > 0 && <StatCard label="أجور العمال" value={formatIQD(r.expenses.wages)} tone="loss" />}
         {r.expenses.day_expenses > 0 && <StatCard label="مصاريف اليوم" value={formatIQD(r.expenses.day_expenses)} tone="loss" />}
         {r.expenses.shortage > 0 && <StatCard label="نقص في الصندوق" value={formatIQD(r.expenses.shortage)} tone="loss" />}
+        {r.expenses.deficit > 0 && <StatCard label="نقص (عجز)" value={formatIQD(r.expenses.deficit)} tone="loss" />}
         <StatCard label="إجمالي المصاريف" value={formatIQD(r.expenses.total)} tone="loss" icon={<Receipt className="icon-sm" />} sub={`${r.expenses.count} حركة`} />
         <StatCard label="مصاريف سريعة" value={formatIQD(r.expenses.quick)} />
         <StatCard label="مشتريات" value={formatIQD(r.expenses.purchase)} />
@@ -385,6 +387,13 @@ export function ShopReportView({ r }: { r: ShopReport }) {
       </div>
 
       <DailyTable daily={r.daily} title={`الحركة اليومية — ${r.shop.name}`} />
+
+      {(r.apps?.length ?? 0) > 0 && (
+        <div className="card">
+          <h3 className="mb-3 font-extrabold">التطبيقات</h3>
+          <BarList rows={r.apps.map((a) => ({ label: a.name, value: a.amount }))} />
+        </div>
+      )}
 
       <BalanceCard r={r} />
 
@@ -487,5 +496,5 @@ export function ShopReportView({ r }: { r: ShopReport }) {
 /** النقد المسلَّم ليوم = الجرد إن وُجد، وإلا المبيعات − التطبيقات − الأجور − المصاريف + الوارد + الزيادة − النقص */
 function handoverOf(r: Revenue): number {
   if (r.cash_counted != null) return r.cash_counted;
-  return (r.sales ?? r.total) - r.delivery - (r.wages ?? 0) - (r.day_expenses ?? 0) + (r.extra_income ?? 0) + (r.surplus ?? 0) - (r.shortage ?? 0) - (r.credit ?? 0);
+  return (r.sales ?? r.total) - r.delivery - (r.wages ?? 0) - (r.day_expenses ?? 0) + (r.extra_income ?? 0) - (r.deficit ?? 0) + (r.surplus ?? 0) - (r.shortage ?? 0) - (r.credit ?? 0);
 }

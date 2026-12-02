@@ -9,7 +9,7 @@ import { formatDate, todayISO } from '../lib/dates';
 import { formatNumber, parseAmount } from '../lib/format';
 import { Page } from '../components/Layout';
 import { ConfirmDialog, ErrorBox, Field, MoneyInput, PageLoader, Spinner } from '../components/ui';
-import { DayClosingFields, EMPTY_CLOSING, closingFromRevenue, closingInvalid, closingNumbers, type ClosingDraft } from '../components/DayClosingFields';
+import { DayClosingFields, EMPTY_CLOSING, closingFromRevenue, closingInvalid, closingNumbers, closingPayload, type ClosingDraft } from '../components/DayClosingFields';
 import type { Revenue } from '../types';
 
 /** إيراد اليوم (تسليم اليوم): المبيعات + التطبيقات + أجور العمال + المصاريف + نقص/زيادة + وارد */
@@ -52,7 +52,7 @@ export default function RevenueFormPage() {
   }, [id, shopId]);
 
   const nSales = parseAmount(sales);
-  const { input, result } = closingNumbers(closing, nSales || 0);
+  const { result } = closingNumbers(closing, nSales || 0);
 
   const validate = (): string | null => {
     const errs: Record<string, string> = {};
@@ -76,15 +76,8 @@ export default function RevenueFormPage() {
         id: original?.id ?? null,
         shopId,
         date,
-        sales: input.sales,
-        delivery: input.apps,
-        wages: input.wages,
-        dayExpenses: input.dayExpenses,
-        shortage: result.shortage,
-        surplus: result.surplus,
-        cashCounted: input.cashCounted,
-        extraIncome: input.extraIncome,
-        extraIncomeNote: closing.extraIncomeNote.trim() || null,
+        sales: nSales || 0,
+        ...closingPayload(closing, nSales || 0),
         note: note.trim() || null,
         source: keepExcel ? 'excel' : 'manual',
         excelGrandTotal: keepExcel ? original?.excel_grand_total : null,

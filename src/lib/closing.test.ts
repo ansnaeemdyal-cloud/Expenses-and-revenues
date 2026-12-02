@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeClosing } from './closing';
 
-const base = { sales: 1000000, apps: 100000, wages: 50000, dayExpenses: 20000, extraIncome: 10000, shortage: 0, surplus: 0, cashCounted: null };
+const base = { sales: 1000000, apps: 100000, wages: 50000, dayExpenses: 20000, extraIncome: 10000, deficit: 0, shortage: 0, surplus: 0, cashCounted: null };
 
 describe('computeClosing', () => {
   it('النقد المتوقع بدون جرد', () => {
@@ -37,6 +37,13 @@ describe('computeClosing', () => {
     const r = computeClosing({ ...base, cashCounted: 840000 });
     expect(r.countDiff).toBe(0);
     expect(r.shortage + r.surplus).toBe(0);
+  });
+
+  it('العجز يُنقص النقد المتوقع ويُحسب مصروفاً', () => {
+    const r = computeClosing({ ...base, deficit: 4000, cashCounted: 836000 });
+    expect(r.expectedCash).toBe(836000);
+    expect(r.countDiff).toBe(0);
+    expect(r.totalExpenses).toBe(74000);
   });
 
   it('التطبيقات أكبر من المبيعات', () => {

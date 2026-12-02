@@ -16,6 +16,7 @@ const TABLES: Record<string, string> = {
   suppliers: 'الموردون',
   supplier_payments: 'تسديدات الموردين',
   app_config: 'تحديث التطبيق',
+  delivery_apps: 'تطبيقات التوصيل',
 };
 
 const ACTIONS: Record<AuditEntry['action'], { label: string; cls: string }> = {
@@ -37,7 +38,8 @@ const FIELD_NAMES: Record<string, string> = {
   shortage: 'نقص في الصندوق',
   surplus: 'زيادة في الصندوق',
   cash_counted: 'جرد النقد',
-  extra_income: 'وارد',
+  extra_income: 'زيادة (وارد)',
+  deficit: 'نقص (عجز)',
   extra_income_note: 'ملاحظة الوارد',
   auto_kind: 'من تسليم اليوم',
   revenue_id: 'إيراد اليوم',

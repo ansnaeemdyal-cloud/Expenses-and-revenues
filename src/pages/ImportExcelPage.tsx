@@ -10,7 +10,7 @@ import { formatDate, formatDateLong } from '../lib/dates';
 import { formatIQD, formatNumber, formatQty } from '../lib/format';
 import { Page } from '../components/Layout';
 import { ConfirmDialog, Spinner } from '../components/ui';
-import { DayClosingFields, EMPTY_CLOSING, closingInvalid, closingNumbers, type ClosingDraft } from '../components/DayClosingFields';
+import { DayClosingFields, EMPTY_CLOSING, closingInvalid, closingNumbers, closingPayload, type ClosingDraft } from '../components/DayClosingFields';
 
 type Status = 'ready' | 'saving' | 'saved' | 'skipped' | 'error';
 
@@ -100,19 +100,11 @@ export default function ImportExcelPage() {
     }
     const r = e.report!;
     update(e.key, { status: 'saving', message: undefined });
-    const { input, result } = closingNumbers(e.closing, r.itemsTotal);
     const payload = {
       shopId,
       date: e.date,
       sales: r.itemsTotal,
-      delivery: input.apps,
-      wages: input.wages,
-      dayExpenses: input.dayExpenses,
-      shortage: result.shortage,
-      surplus: result.surplus,
-      cashCounted: input.cashCounted,
-      extraIncome: input.extraIncome,
-      extraIncomeNote: e.closing.extraIncomeNote.trim() || null,
+      ...closingPayload(e.closing, r.itemsTotal),
       note: diffNote(r),
       source: 'excel' as const,
       excelGrandTotal: r.grandTotal,

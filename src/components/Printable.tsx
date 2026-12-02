@@ -77,12 +77,16 @@ export function PrintableShopReport({ r }: { r: ShopReport }) {
         <Box label="نقد" value={formatIQD(r.revenue.cash)} />
         <Box label="التطبيقات" value={formatIQD(r.revenue.delivery)} />
         <Box label="المبيعات" value={formatIQD(r.revenue.sales ?? r.revenue.total)} />
-        {r.revenue.extra_income > 0 && <Box label="الوارد" value={formatIQD(r.revenue.extra_income)} color={GREEN} />}
+        {r.revenue.extra_income > 0 && <Box label="زيادة (وارد)" value={formatIQD(r.revenue.extra_income)} color={GREEN} />}
         {r.revenue.surplus > 0 && <Box label="زيادة في الصندوق" value={formatIQD(r.revenue.surplus)} color={GREEN} />}
         {r.revenue.credit > 0 && <Box label="آجل (قديم)" value={formatIQD(r.revenue.credit)} />}
         {r.expenses.wages > 0 && <Box label="أجور العمال" value={formatIQD(r.expenses.wages)} color={RED} />}
         {r.expenses.day_expenses > 0 && <Box label="مصاريف اليوم" value={formatIQD(r.expenses.day_expenses)} color={RED} />}
         {r.expenses.shortage > 0 && <Box label="نقص في الصندوق" value={formatIQD(r.expenses.shortage)} color={RED} />}
+        {r.expenses.deficit > 0 && <Box label="نقص (عجز)" value={formatIQD(r.expenses.deficit)} color={RED} />}
+        {(r.apps ?? []).map((a) => (
+          <Box key={a.name} label={`تطبيق: ${a.name}`} value={formatIQD(a.amount)} />
+        ))}
         <Box label="مصاريف سريعة" value={formatIQD(r.expenses.quick)} />
         <Box label="مشتريات" value={formatIQD(r.expenses.purchase)} />
         <Box label="منها مشتركة" value={formatIQD(r.expenses.shared)} />

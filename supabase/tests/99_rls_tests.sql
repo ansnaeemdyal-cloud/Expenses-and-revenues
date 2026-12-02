@@ -52,15 +52,15 @@ grant execute on all functions in schema pg_temp to authenticated;
 set role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-000000000003');
 do $$ begin assert (select count(*) from public.shops) = 1, 'shop user sees 1 shop'; assert public.shop_partner(1)->>'name' = 'مطعم اللفات', 'partner name'; assert public.shop_partner(3) is null, 'no partner for hidden shop'; end $$;
-select public.save_revenue(p_shop_id => 1, p_date => '2025-11-25', p_sales => 1000000, p_delivery => 200000, p_note => 'test');
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-25', p_sales => 1000000, p_apps => '[{"app_id":1,"amount":200000}]', p_note => 'test');
 do $$ begin assert (select cash from public.revenues where shop_id=1) = 800000, 'cash computed'; end $$;
-select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-11-25', p_sales => 5, p_delivery => 0)$q$, 'DUPLICATE_DAY');
-select public.save_revenue(p_shop_id => 1, p_date => '2025-11-25', p_sales => 2000000, p_delivery => 0, p_source => 'excel',
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-11-25', p_sales => 5, p_apps => '[]')$q$, 'DUPLICATE_DAY');
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-25', p_sales => 2000000, p_apps => '[]', p_source => 'excel',
   p_excel_grand_total => 2100000, p_excel_file_name => 'a.xls',
   p_items => '[{"category":"شاورما","item":"لفة","qty":3,"amount":1500000},{"category":"بدون قسم","item":"ماء","qty":1,"amount":500000}]', p_replace => true);
 do $$ begin assert (select count(*) from public.revenues where shop_id=1) = 1, 'replaced'; assert (select count(*) from public.revenue_items) = 2, 'items'; end $$;
-select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 2, p_date => '2025-11-25', p_sales => 5, p_delivery => 0)$q$, 'FORBIDDEN');
-select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-11-26', p_sales => 5, p_delivery => 6)$q$, 'APPS_GT_SALES');
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 2, p_date => '2025-11-25', p_sales => 5, p_apps => '[]')$q$, 'FORBIDDEN');
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-11-26', p_sales => 5, p_apps => '[{"app_id":1,"amount":6}]')$q$, 'APPS_GT_SALES');
 select pg_temp.expect_error($q$insert into public.revenues(shop_id, rev_date, total) values (3,'2025-11-01',5)$q$, '%row-level security%');
 select pg_temp.expect_error($q$delete from public.revenues$q$, '%permission denied%');
 do $$ begin assert (select count(*) from public.audit_log) = 0, 'shop user cannot read audit'; end $$;
@@ -101,8 +101,8 @@ select pg_temp.expect_error($q$update public.profiles set role='owner'$q$, '%per
 -- ===== المشرف (عرض 3، تعديل 4) =====
 select pg_temp.login('00000000-0000-0000-0000-000000000002');
 do $$ begin assert (select count(*) from public.shops) = 2, 'sup sees 2'; assert (select count(*) from public.revenues) = 0, 'sup sees no shop1 revenues'; end $$;
-select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 3, p_date => '2025-11-25', p_sales => 5, p_delivery => 0)$q$, 'FORBIDDEN');
-select public.save_revenue(p_shop_id => 4, p_date => '2025-11-25', p_sales => 5000, p_delivery => 0);
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 3, p_date => '2025-11-25', p_sales => 5, p_apps => '[]')$q$, 'FORBIDDEN');
+select public.save_revenue(p_shop_id => 4, p_date => '2025-11-25', p_sales => 5000, p_apps => '[]');
 select pg_temp.expect_error($q$select public.save_expense(null, 4, '2025-11-25', 'quick', 'غاز', null, null, 100, null, true)$q$, 'NOT_SHAREABLE');
 select pg_temp.expect_error($q$select public.report_overall('2025-11-01','2025-11-30')$q$, 'FORBIDDEN');
 
@@ -207,7 +207,7 @@ do $$ begin
   assert (select count(*) from public.audit_log) = 0, 'owner cannot read audit';
   assert (select count(*) from public.profiles) = 1, 'owner sees only own profile';
 end $$;
-select public.save_revenue(p_shop_id => 5, p_date => '2025-11-28', p_sales => 777, p_delivery => 0);          -- يعدّل أي محل
+select public.save_revenue(p_shop_id => 5, p_date => '2025-11-28', p_sales => 777, p_apps => '[]');          -- يعدّل أي محل
 select public.save_expense(null, 4, '2025-11-28', 'quick', 'غاز', null, null, 100, null);
 select public.report_overall('2025-11-01', '2025-11-30') is not null;
 select pg_temp.expect_error($q$select public.restore_revenue(gen_random_uuid())$q$, 'FORBIDDEN');
@@ -241,8 +241,8 @@ reset role;
 -- ======================= تسليم اليوم: أجور العمال، المصاريف، نقص/زيادة، وارد =======================
 set role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-000000000003'); -- مستخدم سومر كنج
-select public.save_revenue(p_shop_id => 1, p_date => '2025-11-29', p_sales => 1000000, p_delivery => 150000,
-  p_wages => 50000, p_day_expenses => 30000, p_shortage => 10000, p_extra_income => 20000, p_extra_income_note => 'بيع كراتين');
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-29', p_sales => 1000000, p_apps => '[{"app_id":1,"amount":150000}]',
+  p_wages => 50000, p_day_expenses => 30000, p_shortage => 10000, p_extras => '[{"kind":"income","amount":20000,"note":"بيع كراتين"}]');
 reset role;
 do $$
 declare v_id uuid := (select id from public.revenues where shop_id = 1 and rev_date = '2025-11-29');
@@ -260,8 +260,8 @@ select pg_temp.login('00000000-0000-0000-0000-000000000003');
 select pg_temp.expect_error($q$select public.delete_expense((select id from public.expenses where auto_kind = 'wages' and deleted_at is null))$q$, 'AUTO_EXPENSE');
 select pg_temp.expect_error($q$select public.save_expense((select id from public.expenses where auto_kind = 'wages' and deleted_at is null), 1, '2025-11-29', 'quick', 'x', null, null, 1, null)$q$, 'AUTO_EXPENSE');
 -- تعديل الإيراد: بلا أجور، وزيادة بدل النقص
-select public.save_revenue(p_shop_id => 1, p_date => '2025-11-29', p_sales => 1000000, p_delivery => 150000,
-  p_wages => 0, p_day_expenses => 30000, p_surplus => 5000, p_extra_income => 20000, p_replace => true);
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-29', p_sales => 1000000, p_apps => '[{"app_id":1,"amount":150000}]',
+  p_wages => 0, p_day_expenses => 30000, p_surplus => 5000, p_extras => '[{"kind":"income","amount":20000}]', p_replace => true);
 reset role;
 do $$
 declare v_id uuid := (select id from public.revenues where shop_id = 1 and rev_date = '2025-11-29');
@@ -293,8 +293,8 @@ do $$ begin assert (select count(*) from public.expenses e join public.revenues 
 set role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-000000000003');
 -- المتوقع = 1,000,000 − 100,000 − 50,000 − 20,000 + 10,000 = 840,000 ؛ الموجود 830,000 => نقص 10,000 (الإدخال اليدوي يُتجاهل)
-select public.save_revenue(p_shop_id => 1, p_date => '2025-11-30', p_sales => 1000000, p_delivery => 100000, p_wages => 50000,
-  p_day_expenses => 20000, p_extra_income => 10000, p_cash_counted => 830000, p_surplus => 999);
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-30', p_sales => 1000000, p_apps => '[{"app_id":1,"amount":100000}]', p_wages => 50000,
+  p_day_expenses => 20000, p_extras => '[{"kind":"income","amount":10000}]', p_cash_counted => 830000, p_surplus => 999);
 reset role;
 do $$ declare r public.revenues := (select x from public.revenues x where shop_id = 1 and rev_date = '2025-11-30');
 begin
@@ -306,12 +306,51 @@ end $$;
 set role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-000000000003');
 -- الموجود 845,000 => زيادة 5,000 (تُضاف للإيرادات)، ويُحذف مصروف النقص
-select public.save_revenue(p_shop_id => 1, p_date => '2025-11-30', p_sales => 1000000, p_delivery => 100000, p_wages => 50000,
-  p_day_expenses => 20000, p_extra_income => 10000, p_cash_counted => 845000, p_replace => true);
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-30', p_sales => 1000000, p_apps => '[{"app_id":1,"amount":100000}]', p_wages => 50000,
+  p_day_expenses => 20000, p_extras => '[{"kind":"income","amount":10000}]', p_cash_counted => 845000, p_replace => true);
 reset role;
 do $$ declare r public.revenues := (select x from public.revenues x where shop_id = 1 and rev_date = '2025-11-30');
 begin
   assert r.shortage = 0 and r.surplus = 5000 and r.total = 1015000, 'surplus from count';
   assert (select count(*) from public.expenses where revenue_id = r.id and auto_kind = 'shortage' and deleted_at is null) = 0, 'no shortage expense';
 end $$;
+
+-- ======================= التطبيقات بالتفصيل + إضافات متعددة (زيادة / عجز) =======================
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+do $$ begin assert (select count(*) from public.delivery_apps where active) = 3, 'seeded apps visible'; end $$;
+select pg_temp.expect_error($q$insert into public.delivery_apps (name) values ('تطبيق مستخدم')$q$, '%row-level security%');
+-- بلي 500 + توترز 250 ؛ زيادتان وعجز واحد ؛ جرد مطابق للمتوقع
+-- المتوقع = 100,000 − 750 − 0 − 0 + (2,000 + 1,000) − 4,000 = 98,250
+select public.save_revenue(p_shop_id => 1, p_date => '2025-12-01', p_sales => 100000,
+  p_apps => '[{"app_id":1,"amount":500},{"app_id":2,"amount":250}]',
+  p_extras => '[{"kind":"income","amount":2000,"note":"بيع كراتين"},{"kind":"income","amount":1000,"note":"إكرامية"},{"kind":"deficit","amount":4000,"note":"سلفة عامل"}]',
+  p_cash_counted => 98250);
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-12-02', p_sales => 10, p_apps => '[{"app_id":9999,"amount":5}]')$q$, 'INVALID_APP');
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-12-02', p_sales => 10, p_extras => '[{"kind":"x","amount":5}]')$q$, 'INVALID_EXTRA');
+reset role;
+do $$ declare r public.revenues := (select x from public.revenues x where shop_id = 1 and rev_date = '2025-12-01');
+begin
+  assert r.delivery = 750, 'apps total';
+  assert (select count(*) from public.revenue_apps where revenue_id = r.id) = 2, 'apps rows';
+  assert r.extra_income = 3000 and r.deficit = 4000, 'extras sums';
+  assert r.extra_income_note = 'بيع كراتين — إكرامية', 'income notes';
+  assert r.shortage = 0 and r.surplus = 0, 'count matches';
+  assert r.total = 103000, 'total = sales + income';
+  assert (select amount from public.expenses where revenue_id = r.id and auto_kind = 'deficit' and deleted_at is null) = 4000, 'deficit expense';
+  assert (select name || '|' || note from public.expenses where revenue_id = r.id and auto_kind = 'deficit' and deleted_at is null) = 'عجز|سلفة عامل', 'deficit name/note';
+end $$;
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+do $$ declare r jsonb := public.report_shop(1, '2025-12-01', '2025-12-01'); begin
+  assert (r->'expenses'->>'deficit')::bigint = 4000, 'report deficit';
+  assert jsonb_array_length(r->'apps') = 2 and (r->'apps'->0->>'name') = 'بلي', 'report apps breakdown';
+  assert (r->>'net')::bigint = 103000 - 4000, 'net';
+end $$;
+-- الأدمن يضيف تطبيقاً ويعطّل آخر
+select pg_temp.login('00000000-0000-0000-0000-000000000001');
+insert into public.delivery_apps (name, sort_order) values ('كريم', 4);
+update public.delivery_apps set active = false where name = 'يمك';
+reset role;
+do $$ begin assert (select count(*) from public.delivery_apps where active) = 3, 'admin manages apps'; end $$;
 \echo ALL TESTS PASSED

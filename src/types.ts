@@ -5,6 +5,15 @@ export type FontSize = 'sm' | 'md' | 'lg';
 export type RevenueSource = 'manual' | 'excel';
 export type ExpenseKind = 'quick' | 'purchase';
 export type PaymentMethod = 'cash' | 'credit';
+/** إضافة في تسليم اليوم: زيادة (وارد) أو نقص/عجز (مصروف) */
+export type ExtraKind = 'income' | 'deficit';
+
+export interface DeliveryApp {
+  id: number;
+  name: string;
+  sort_order: number;
+  active: boolean;
+}
 
 export interface Shop {
   id: number;
@@ -61,8 +70,15 @@ export interface Revenue {
   surplus: number;
   /** النقد الموجود فعلاً (الجرد)، إن أُدخل */
   cash_counted: number | null;
+  /** مجموع إضافات "زيادة" (وارد) */
   extra_income: number;
   extra_income_note: string | null;
+  /** مجموع إضافات "نقص (عجز)" (مصروف) */
+  deficit: number;
+  /** تفصيل التطبيقات (عند تحميل إيراد واحد) */
+  revenue_apps?: { app_id: number; amount: number }[];
+  /** الإضافات (عند تحميل إيراد واحد) */
+  revenue_extras?: { kind: ExtraKind; amount: number; note: string | null; sort_order: number }[];
   note: string | null;
   source: RevenueSource;
   excel_grand_total: number | null;
@@ -141,7 +157,10 @@ export interface ShopReport {
     wages: number;
     day_expenses: number;
     shortage: number;
+    deficit: number;
   };
+  /** تفصيل التطبيقات خلال الفترة */
+  apps: { name: string; amount: number }[];
   balance: ShopBalance;
   /** المتبقي للموردين حالياً (كل الفترات) */
   payables: number;
