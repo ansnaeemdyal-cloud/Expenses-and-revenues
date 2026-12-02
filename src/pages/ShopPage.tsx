@@ -80,8 +80,13 @@ function RevenuesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
   const [busy, setBusy] = useState(false);
 
   const sum = (data ?? []).reduce(
-    (a, r) => ({ total: a.total + r.total, cash: a.cash + r.cash, delivery: a.delivery + r.delivery, credit: a.credit + r.credit }),
-    { total: 0, cash: 0, delivery: 0, credit: 0 },
+    (a, r) => ({
+      total: a.total + r.total,
+      delivery: a.delivery + r.delivery,
+      dayCosts: a.dayCosts + (r.wages ?? 0) + (r.day_expenses ?? 0),
+      handover: a.handover + handoverOf(r),
+    }),
+    { total: 0, delivery: 0, dayCosts: 0, handover: 0 },
   );
 
   const doDelete = async () => {
@@ -113,10 +118,10 @@ function RevenuesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="الإجمالي" value={formatIQD(sum.total)} tone="accent" />
-        <StatCard label="نقد" value={formatIQD(sum.cash)} />
-        <StatCard label="توصيل" value={formatIQD(sum.delivery)} />
-        <StatCard label="آجل" value={formatIQD(sum.credit)} />
+        <StatCard label="الإيرادات" value={formatIQD(sum.total)} tone="accent" />
+        <StatCard label="التطبيقات" value={formatIQD(sum.delivery)} />
+        <StatCard label="أجور + مصاريف اليوم" value={formatIQD(sum.dayCosts)} tone="loss" />
+        <StatCard label="النقد المسلَّم" value={formatIQD(sum.handover)} />
       </div>
 
       {loading && !data ? (
@@ -141,9 +146,22 @@ function RevenuesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
                   </div>
                   <div className="num mt-1 text-start text-xl font-extrabold text-gradient">{formatIQD(r.total)}</div>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-                    <span>نقد: <b className="num text-fg">{formatNumber(r.cash)}</b></span>
-                    <span>توصيل: <b className="num text-fg">{formatNumber(r.delivery)}</b></span>
-                    <span>آجل: <b className="num text-fg">{formatNumber(r.credit)}</b></span>
+                    <span>المبيعات: <b className="num text-fg">{formatNumber(r.sales ?? r.total)}</b></span>
+                    {r.delivery > 0 && <span>التطبيقات: <b className="num text-fg">{formatNumber(r.delivery)}</b></span>}
+                    {r.wages > 0 && <span>أجور العمال: <b className="num text-loss">{formatNumber(r.wages)}</b></span>}
+                    {r.day_expenses > 0 && <span>المصاريف: <b className="num text-loss">{formatNumber(r.day_expenses)}</b></span>}
+                    {r.over_short < 0 && <span>نقص: <b className="num text-loss">{formatNumber(-r.over_short)}</b></span>}
+                    {r.over_short > 0 && <span>زيادة: <b className="num text-profit">{formatNumber(r.over_short)}</b></span>}
+                    {r.extra_income > 0 && (
+                      <span>
+                        وارد: <b className="num text-profit">{formatNumber(r.extra_income)}</b>
+                        {r.extra_income_note && <span> ({r.extra_income_note})</span>}
+                      </span>
+                    )}
+                    {r.credit > 0 && <span>آجل (قديم): <b className="num text-fg">{formatNumber(r.credit)}</b></span>}
+                  </div>
+                  <div className="mt-1 text-sm">
+                    النقد المسلَّم: <b className="num">{formatIQD(handoverOf(r))}</b>
                   </div>
                   {r.note && <p className="mt-1 line-clamp-2 text-sm text-muted">📝 {r.note}</p>}
                 </button>
@@ -247,7 +265,7 @@ function ExpensesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
               <div className="flex items-start gap-3">
                 <button
                   className="min-w-0 flex-1 text-start"
-                  onClick={() => canEdit && navigate(`/shop/${shopId}/expense/${e.id}`)}
+                  onClick={() => canEdit && navigate(e.revenue_id ? `/shop/${shopId}/revenue/${e.revenue_id}` : `/shop/${shopId}/expense/${e.id}`)}
                   disabled={!canEdit}
                 >
                   <div className="flex flex-wrap items-center gap-2">
@@ -277,7 +295,11 @@ function ExpensesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
                 </button>
                 <div className="flex flex-col items-end gap-1">
                   <span className="num whitespace-nowrap text-lg font-extrabold text-loss">{formatIQD(e.amount)}</span>
-                  {canEdit && (
+                  {e.revenue_id ? (
+                    <Link to={`/shop/${shopId}/revenue/${e.revenue_id}`} className="badge-accent" title="يُعدَّل من إيراد ذلك اليوم">
+                      من تسليم اليوم
+                    </Link>
+                  ) : canEdit && (
                     <div className="flex gap-1">
                       <Link to={`/shop/${shopId}/expense/${e.id}`} className="btn-icon hover:bg-fg/10" aria-label="تعديل">
                         <Pencil className="icon-sm" />
@@ -347,8 +369,14 @@ export function ShopReportView({ r }: { r: ShopReport }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="إجمالي الإيرادات" value={formatIQD(r.revenue.total)} tone="accent" icon={<Wallet className="icon-sm" />} sub={`${r.revenue.days} يوم مسجّل`} />
         <StatCard label="نقد" value={formatIQD(r.revenue.cash)} />
-        <StatCard label="توصيل" value={formatIQD(r.revenue.delivery)} />
-        <StatCard label="آجل" value={formatIQD(r.revenue.credit)} />
+        <StatCard label="التطبيقات" value={formatIQD(r.revenue.delivery)} />
+        <StatCard label="المبيعات" value={formatIQD(r.revenue.sales ?? r.revenue.total)} />
+        {r.revenue.extra_income > 0 && <StatCard label="الوارد" value={formatIQD(r.revenue.extra_income)} tone="profit" />}
+        {r.revenue.surplus > 0 && <StatCard label="الزيادة" value={formatIQD(r.revenue.surplus)} tone="profit" />}
+        {r.revenue.credit > 0 && <StatCard label="آجل (قديم)" value={formatIQD(r.revenue.credit)} />}
+        {r.expenses.wages > 0 && <StatCard label="أجور العمال" value={formatIQD(r.expenses.wages)} tone="loss" />}
+        {r.expenses.day_expenses > 0 && <StatCard label="مصاريف اليوم" value={formatIQD(r.expenses.day_expenses)} tone="loss" />}
+        {r.expenses.shortage > 0 && <StatCard label="النقص" value={formatIQD(r.expenses.shortage)} tone="loss" />}
         <StatCard label="إجمالي المصاريف" value={formatIQD(r.expenses.total)} tone="loss" icon={<Receipt className="icon-sm" />} sub={`${r.expenses.count} حركة`} />
         <StatCard label="مصاريف سريعة" value={formatIQD(r.expenses.quick)} />
         <StatCard label="مشتريات" value={formatIQD(r.expenses.purchase)} />
@@ -453,4 +481,9 @@ export function ShopReportView({ r }: { r: ShopReport }) {
       </div>
     </div>
   );
+}
+
+/** النقد المسلَّم ليوم = المبيعات − التطبيقات − الأجور − المصاريف + الوارد ± نقص/زيادة */
+function handoverOf(r: Revenue): number {
+  return (r.sales ?? r.total) - r.delivery - (r.wages ?? 0) - (r.day_expenses ?? 0) + (r.extra_income ?? 0) + (r.over_short ?? 0) - (r.credit ?? 0);
 }

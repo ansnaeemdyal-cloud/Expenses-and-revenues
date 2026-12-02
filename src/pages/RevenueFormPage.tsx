@@ -6,12 +6,13 @@ import { useToast } from '../contexts/ToastContext';
 import { getRevenue, saveRevenue } from '../lib/api';
 import { errorMessage, isDuplicateDay } from '../lib/errors';
 import { formatDate, todayISO } from '../lib/dates';
-import { formatIQD, formatNumber, parseAmount } from '../lib/format';
-import { fieldErrors, revenueSchema } from '../lib/schemas';
+import { formatNumber, parseAmount } from '../lib/format';
 import { Page } from '../components/Layout';
 import { ConfirmDialog, ErrorBox, Field, MoneyInput, PageLoader, Spinner } from '../components/ui';
+import { DayClosingFields, EMPTY_CLOSING, closingFromRevenue, closingInvalid, closingNumbers, type ClosingDraft } from '../components/DayClosingFields';
 import type { Revenue } from '../types';
 
+/** إيراد اليوم (تسليم اليوم): المبيعات + التطبيقات + أجور العمال + المصاريف + نقص/زيادة + وارد */
 export default function RevenueFormPage() {
   const { shopId: sid, id } = useParams();
   const shopId = Number(sid);
@@ -25,9 +26,8 @@ export default function RevenueFormPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [original, setOriginal] = useState<Revenue | null>(null);
   const [date, setDate] = useState(todayISO());
-  const [total, setTotal] = useState('');
-  const [delivery, setDelivery] = useState('');
-  const [credit, setCredit] = useState('');
+  const [sales, setSales] = useState('');
+  const [closing, setClosing] = useState<ClosingDraft>(EMPTY_CLOSING);
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -43,39 +43,31 @@ export default function RevenueFormPage() {
         }
         setOriginal(r);
         setDate(r.rev_date);
-        setTotal(formatNumber(r.total));
-        setDelivery(r.delivery ? formatNumber(r.delivery) : '');
-        setCredit(r.credit ? formatNumber(r.credit) : '');
+        setSales(formatNumber(r.sales ?? r.total));
+        setClosing(closingFromRevenue(r));
         setNote(r.note ?? '');
       })
       .catch((e) => setLoadError(errorMessage(e)))
       .finally(() => setLoading(false));
   }, [id, shopId]);
 
-  const nTotal = parseAmount(total) ?? 0;
-  const nDelivery = parseAmount(delivery) ?? 0;
-  const nCredit = parseAmount(credit) ?? 0;
-  const cash = nTotal - nDelivery - nCredit;
+  const nSales = parseAmount(sales);
+  const { input, result } = closingNumbers(closing, nSales || 0);
 
-  const validate = () => {
-    const parsed = revenueSchema.safeParse({
-      rev_date: date,
-      total: parseAmount(total) ?? undefined,
-      delivery: parseAmount(delivery) ?? 0,
-      credit: parseAmount(credit) ?? 0,
-      note: note.trim() || null,
-    });
-    if (!parsed.success) {
-      setErrors(fieldErrors(parsed.error));
-      return null;
-    }
-    setErrors({});
-    return parsed.data;
+  const validate = (): string | null => {
+    const errs: Record<string, string> = {};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errs.date = 'التاريخ غير صالح';
+    if (nSales == null) errs.sales = 'المبيعات مطلوبة';
+    else if (Number.isNaN(nSales)) errs.sales = 'أدخل رقماً صحيحاً';
+    if (closingInvalid(closing)) errs.closing = 'تحقق من الأرقام في الحقول';
+    if (result.appsTooHigh) errs.closing = 'مبلغ التطبيقات أكبر من المبيعات';
+    if (note.length > 2000) errs.note = 'الملاحظة طويلة جداً';
+    setErrors(errs);
+    return Object.values(errs)[0] ?? null;
   };
 
   const save = async (replace = false) => {
-    const v = validate();
-    if (!v) return;
+    if (validate()) return;
     setBusy(true);
     try {
       // عند تعديل سجل Excel نحافظ على مصدره وتفاصيل مواده
@@ -83,25 +75,26 @@ export default function RevenueFormPage() {
       await saveRevenue({
         id: original?.id ?? null,
         shopId,
-        date: v.rev_date,
-        total: v.total,
-        delivery: v.delivery,
-        credit: v.credit,
-        note: v.note ?? null,
+        date,
+        sales: input.sales,
+        delivery: input.apps,
+        wages: input.wages,
+        dayExpenses: input.dayExpenses,
+        overShort: result.overShort,
+        extraIncome: input.extraIncome,
+        extraIncomeNote: closing.extraIncomeNote.trim() || null,
+        note: note.trim() || null,
         source: keepExcel ? 'excel' : 'manual',
         excelGrandTotal: keepExcel ? original?.excel_grand_total : null,
         excelFileName: keepExcel ? original?.excel_file_name : null,
         items: null,
         replace,
       });
-      toast(replace ? 'تم استبدال إيراد اليوم' : isEdit ? 'تم حفظ التعديل' : 'تم حفظ الإيراد');
+      toast(replace ? 'تم استبدال إيراد اليوم' : isEdit ? 'تم حفظ التعديل' : 'تم حفظ إيراد اليوم');
       navigate(`/shop/${shopId}?tab=revenues`, { replace: true });
     } catch (e) {
-      if (isDuplicateDay(e) && !replace) {
-        setAskReplace(true);
-      } else {
-        toast(errorMessage(e), 'error');
-      }
+      if (isDuplicateDay(e) && !replace) setAskReplace(true);
+      else toast(errorMessage(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -113,7 +106,7 @@ export default function RevenueFormPage() {
   };
 
   return (
-    <Page title={isEdit ? 'تعديل إيراد' : 'إضافة إيراد'} subtitle={shop.name}>
+    <Page title={isEdit ? 'تعديل إيراد اليوم' : 'إيراد اليوم'} subtitle={shop.name}>
       {loading ? (
         <PageLoader />
       ) : loadError ? (
@@ -129,39 +122,22 @@ export default function RevenueFormPage() {
             </div>
           )}
           <div className="card space-y-4">
-            <Field label="التاريخ" error={errors.rev_date}>
-              {(fid) => (
-                <input id={fid} type="date" className="input" value={date} max="2100-12-31" onChange={(e) => setDate(e.target.value)} required />
-              )}
+            <Field label="التاريخ" error={errors.date}>
+              {(fid) => <input id={fid} type="date" className="input" value={date} max="2100-12-31" onChange={(e) => setDate(e.target.value)} required />}
             </Field>
-            <Field label="الإجمالي" error={errors.total}>
-              {(fid) => <MoneyInput id={fid} value={total} onChange={setTotal} invalid={!!errors.total} placeholder="0" autoFocus={!isEdit} />}
+            <Field label="إجمالي المبيعات" error={errors.sales}>
+              {(fid) => <MoneyInput id={fid} value={sales} onChange={setSales} invalid={!!errors.sales} placeholder="0" autoFocus={!isEdit} />}
             </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="منه توصيل" error={errors.delivery}>
-                {(fid) => <MoneyInput id={fid} value={delivery} onChange={setDelivery} invalid={!!errors.delivery} placeholder="0" />}
-              </Field>
-              <Field label="منه آجل" error={errors.credit}>
-                {(fid) => <MoneyInput id={fid} value={credit} onChange={setCredit} invalid={!!errors.credit} placeholder="0" />}
-              </Field>
-            </div>
 
-            <div className={`rounded-2xl border p-4 ${cash < 0 ? 'border-loss/50 bg-loss/10' : 'border-profit/30 bg-profit/10'}`}>
-              <div className="text-sm font-bold text-muted">النقد (يُحسب تلقائياً)</div>
-              <div className={`num text-start text-2xl font-extrabold ${cash < 0 ? 'text-loss' : 'text-profit'}`}>
-                {cash < 0 ? `-${formatIQD(-cash)}` : formatIQD(cash)}
-              </div>
-              {cash < 0 && <p className="mt-1 text-sm text-loss">التوصيل + الآجل أكبر من الإجمالي</p>}
-            </div>
+            <DayClosingFields value={closing} onChange={(p) => setClosing((c) => ({ ...c, ...p }))} sales={nSales || 0} />
+            {errors.closing && <p className="field-error">{errors.closing}</p>}
 
             <Field label="ملاحظة (اختياري)" error={errors.note}>
-              {(fid) => (
-                <textarea id={fid} className="input min-h-[5rem]" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
-              )}
+              {(fid) => <textarea id={fid} className="input min-h-[5rem]" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}
             </Field>
           </div>
 
-          <button type="submit" className="btn-primary w-full text-lg" disabled={busy || cash < 0}>
+          <button type="submit" className="btn-primary w-full text-lg" disabled={busy || result.appsTooHigh}>
             {busy ? <Spinner /> : <Save className="icon" />} حفظ
           </button>
         </form>

@@ -7,9 +7,10 @@ import { parseCashierFile, diffNote, type CashierReport } from '../lib/excel/cas
 import { saveRevenue } from '../lib/api';
 import { errorMessage, isDuplicateDay } from '../lib/errors';
 import { formatDate, formatDateLong } from '../lib/dates';
-import { formatIQD, formatNumber, formatQty, parseAmount } from '../lib/format';
+import { formatIQD, formatNumber, formatQty } from '../lib/format';
 import { Page } from '../components/Layout';
-import { ConfirmDialog, MoneyInput, Spinner } from '../components/ui';
+import { ConfirmDialog, Spinner } from '../components/ui';
+import { DayClosingFields, EMPTY_CLOSING, closingInvalid, closingNumbers, type ClosingDraft } from '../components/DayClosingFields';
 
 type Status = 'ready' | 'saving' | 'saved' | 'skipped' | 'error';
 
@@ -19,8 +20,8 @@ interface Entry {
   report: CashierReport | null;
   parseError: string | null;
   date: string;
-  delivery: string;
-  credit: string;
+  /** تسليم اليوم: التطبيقات، أجور العمال، المصاريف، نقص/زيادة، وارد */
+  closing: ClosingDraft;
   status: Status;
   message?: string;
   open: boolean;
@@ -68,8 +69,7 @@ export default function ImportExcelPage() {
           report,
           parseError: null,
           date: report.date ?? '',
-          delivery: '',
-          credit: '',
+          closing: EMPTY_CLOSING,
           status: 'ready',
           open: arr.length === 1,
         });
@@ -87,10 +87,8 @@ export default function ImportExcelPage() {
   const validateEntry = (e: Entry): string | null => {
     if (!e.report) return 'الملف غير صالح';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return 'حدّد التاريخ';
-    const d = parseAmount(e.delivery) ?? 0;
-    const c = parseAmount(e.credit) ?? 0;
-    if (Number.isNaN(d) || Number.isNaN(c)) return 'قيمة التوصيل أو الآجل غير صحيحة';
-    if (d + c > e.report.itemsTotal) return 'التوصيل + الآجل أكبر من الإجمالي';
+    if (closingInvalid(e.closing)) return 'تحقق من الأرقام في الحقول';
+    if (closingNumbers(e.closing, e.report.itemsTotal).result.appsTooHigh) return 'مبلغ التطبيقات أكبر من المبيعات';
     return null;
   };
 
@@ -102,12 +100,17 @@ export default function ImportExcelPage() {
     }
     const r = e.report!;
     update(e.key, { status: 'saving', message: undefined });
+    const { input, result } = closingNumbers(e.closing, r.itemsTotal);
     const payload = {
       shopId,
       date: e.date,
-      total: r.itemsTotal,
-      delivery: parseAmount(e.delivery) ?? 0,
-      credit: parseAmount(e.credit) ?? 0,
+      sales: r.itemsTotal,
+      delivery: input.apps,
+      wages: input.wages,
+      dayExpenses: input.dayExpenses,
+      overShort: result.overShort,
+      extraIncome: input.extraIncome,
+      extraIncomeNote: e.closing.extraIncomeNote.trim() || null,
       note: diffNote(r),
       source: 'excel' as const,
       excelGrandTotal: r.grandTotal,
@@ -253,7 +256,7 @@ export default function ImportExcelPage() {
 }
 
 function blank(key: string, fileName: string, error: string): Entry {
-  return { key, fileName, report: null, parseError: error, date: '', delivery: '', credit: '', status: 'error', open: true };
+  return { key, fileName, report: null, parseError: error, date: '', closing: EMPTY_CLOSING, status: 'error', open: true };
 }
 
 function EntryCard({
@@ -273,7 +276,7 @@ function EntryCard({
 }) {
   const r = e.report;
   const total = r?.itemsTotal ?? 0;
-  const cash = total - (parseAmount(e.delivery) || 0) - (parseAmount(e.credit) || 0);
+  const appsTooHigh = closingNumbers(e.closing, total).result.appsTooHigh;
   const locked = e.status === 'saved' || e.status === 'saving' || e.status === 'skipped';
 
   return (
@@ -383,25 +386,10 @@ function EntryCard({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="field-label">منه توصيل</label>
-              <MoneyInput value={e.delivery} onChange={(v) => onChange({ delivery: v })} disabled={locked} placeholder="0" />
-            </div>
-            <div>
-              <label className="field-label">منه آجل</label>
-              <MoneyInput value={e.credit} onChange={(v) => onChange({ credit: v })} disabled={locked} placeholder="0" />
-            </div>
-          </div>
-          <div className={`rounded-2xl p-3 ${cash < 0 ? 'bg-loss/10' : 'bg-profit/10'}`}>
-            <span className="text-sm font-bold text-muted">النقد: </span>
-            <span className={`num font-extrabold ${cash < 0 ? 'text-loss' : 'text-profit'}`}>
-              {cash < 0 ? `-${formatIQD(-cash)}` : formatIQD(cash)}
-            </span>
-          </div>
+          <DayClosingFields value={e.closing} onChange={(p) => onChange({ closing: { ...e.closing, ...p } })} sales={total} disabled={locked} />
 
           {!locked && (
-            <button className="btn-primary w-full" onClick={onSave} disabled={busy || cash < 0 || !e.date}>
+            <button className="btn-primary w-full" onClick={onSave} disabled={busy || appsTooHigh || !e.date}>
               <Save className="icon" /> حفظ هذا اليوم
             </button>
           )}

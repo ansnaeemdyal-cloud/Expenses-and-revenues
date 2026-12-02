@@ -57,9 +57,16 @@ export interface SaveRevenueParams {
   id?: string | null;
   shopId: number;
   date: string;
-  total: number;
+  /** المبيعات */
+  sales: number;
+  /** منه التطبيقات */
   delivery: number;
-  credit: number;
+  wages: number;
+  dayExpenses: number;
+  /** موجب = زيادة، سالب = نقص */
+  overShort: number;
+  extraIncome: number;
+  extraIncomeNote?: string | null;
   note?: string | null;
   source: RevenueSource;
   excelGrandTotal?: number | null;
@@ -73,9 +80,13 @@ export async function saveRevenue(p: SaveRevenueParams): Promise<string> {
     await supabase.rpc('save_revenue', {
       p_shop_id: p.shopId,
       p_date: p.date,
-      p_total: p.total,
+      p_sales: p.sales,
       p_delivery: p.delivery,
-      p_credit: p.credit,
+      p_wages: p.wages,
+      p_day_expenses: p.dayExpenses,
+      p_over_short: p.overShort,
+      p_extra_income: p.extraIncome,
+      p_extra_income_note: p.extraIncomeNote ?? null,
       p_note: p.note ?? null,
       p_source: p.source,
       p_excel_grand_total: p.excelGrandTotal ?? null,

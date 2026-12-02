@@ -12,21 +12,6 @@ export const money = (label: string) =>
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'التاريخ غير صالح');
 
-export const revenueSchema = z
-  .object({
-    rev_date: isoDate,
-    total: money('الإجمالي'),
-    delivery: money('التوصيل'),
-    credit: money('الآجل'),
-    note: z.string().max(2000, 'الملاحظة طويلة جداً').optional().nullable(),
-  })
-  .refine((v) => v.delivery + v.credit <= v.total, {
-    message: 'التوصيل + الآجل أكبر من الإجمالي (النقد سيكون سالباً)',
-    path: ['credit'],
-  });
-
-export type RevenueInput = z.infer<typeof revenueSchema>;
-
 export const expenseSchema = z
   .object({
     exp_date: isoDate,

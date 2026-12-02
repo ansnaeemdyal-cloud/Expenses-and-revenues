@@ -5,6 +5,8 @@ const MESSAGES: Record<string, string> = {
   FORBIDDEN: 'ليست لديك صلاحية لهذه العملية',
   NOT_AUTHENTICATED: 'انتهت الجلسة، سجّل الدخول من جديد',
   CASH_NEGATIVE: 'التوصيل + الآجل أكبر من الإجمالي',
+  APPS_GT_SALES: 'مبلغ التطبيقات أكبر من المبيعات',
+  AUTO_EXPENSE: 'هذا المصروف من تسليم اليوم (أجور العمال / مصاريف اليوم / النقص) — عدّله من شاشة إيراد ذلك اليوم',
   INVALID_AMOUNT: 'المبلغ غير صالح',
   INVALID_NAME: 'الاسم مطلوب',
   INVALID_QUANTITY: 'الكمية والوحدة مطلوبتان للمشتريات',

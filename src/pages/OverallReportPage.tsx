@@ -47,8 +47,8 @@ export default function OverallReportPage() {
               <StatCard label="مجموع الإيرادات" value={formatIQD(r.totals.revenue)} tone="accent" icon={<Wallet className="icon-sm" />} />
               <StatCard label="مجموع المصاريف" value={formatIQD(r.totals.expenses)} tone="loss" icon={<Receipt className="icon-sm" />} />
               <StatCard label="نقد" value={formatIQD(r.totals.cash)} />
-              <StatCard label="توصيل" value={formatIQD(r.totals.delivery)} />
-              <StatCard label="آجل" value={formatIQD(r.totals.credit)} />
+              <StatCard label="التطبيقات" value={formatIQD(r.totals.delivery)} />
+              {r.totals.credit > 0 && <StatCard label="آجل (قديم)" value={formatIQD(r.totals.credit)} />}
               <StatCard label="عدد المحلات" value={formatNumber(r.totals.shops)} />
               <StatCard
                 big

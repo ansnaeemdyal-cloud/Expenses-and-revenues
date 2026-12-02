@@ -44,10 +44,21 @@ export interface Revenue {
   id: string;
   shop_id: number;
   rev_date: string;
+  /** إجمالي الإيرادات = المبيعات + الوارد + الزيادة */
   total: number;
+  /** المبيعات (من ملف الكاشير أو يدوياً) */
+  sales: number;
+  /** منه التطبيقات (تطبيقات التوصيل) */
   delivery: number;
+  /** آجل — أُلغي من الشاشات، يبقى للبيانات القديمة */
   credit: number;
   cash: number;
+  wages: number;
+  day_expenses: number;
+  /** موجب = زيادة، سالب = نقص */
+  over_short: number;
+  extra_income: number;
+  extra_income_note: string | null;
   note: string | null;
   source: RevenueSource;
   excel_grand_total: number | null;
@@ -72,6 +83,9 @@ export interface Expense {
   payment_method: PaymentMethod;
   supplier_id: string | null;
   supplier?: { name: string } | null;
+  /** مصروف ناتج تلقائياً من تسليم اليوم (أجور العمال، مصاريف اليوم، النقص) */
+  revenue_id: string | null;
+  auto_kind: 'wages' | 'day_expenses' | 'shortage' | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -102,8 +116,28 @@ export interface ShopReport {
   from: string;
   to: string;
   net: number;
-  revenue: { total: number; cash: number; delivery: number; credit: number; days: number; excel_days: number };
-  expenses: { total: number; quick: number; purchase: number; shared: number; count: number; credit: number };
+  revenue: {
+    total: number;
+    cash: number;
+    delivery: number;
+    credit: number;
+    days: number;
+    excel_days: number;
+    sales: number;
+    extra_income: number;
+    surplus: number;
+  };
+  expenses: {
+    total: number;
+    quick: number;
+    purchase: number;
+    shared: number;
+    count: number;
+    credit: number;
+    wages: number;
+    day_expenses: number;
+    shortage: number;
+  };
   balance: ShopBalance;
   /** المتبقي للموردين حالياً (كل الفترات) */
   payables: number;

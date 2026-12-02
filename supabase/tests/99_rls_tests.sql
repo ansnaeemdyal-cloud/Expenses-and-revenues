@@ -52,14 +52,15 @@ grant execute on all functions in schema pg_temp to authenticated;
 set role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-000000000003');
 do $$ begin assert (select count(*) from public.shops) = 1, 'shop user sees 1 shop'; assert public.shop_partner(1)->>'name' = 'مطعم اللفات', 'partner name'; assert public.shop_partner(3) is null, 'no partner for hidden shop'; end $$;
-select public.save_revenue(1, '2025-11-25', 1000000, 200000, 50000, 'test');
-do $$ begin assert (select cash from public.revenues where shop_id=1) = 750000, 'cash computed'; end $$;
-select pg_temp.expect_error($q$select public.save_revenue(1, '2025-11-25', 5, 0, 0)$q$, 'DUPLICATE_DAY');
-select public.save_revenue(1, '2025-11-25', 2000000, 0, 0, null, 'excel', 2100000, 'a.xls',
-  '[{"category":"شاورما","item":"لفة","qty":3,"amount":1500000},{"category":"بدون قسم","item":"ماء","qty":1,"amount":500000}]', true);
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-25', p_sales => 1000000, p_delivery => 200000, p_note => 'test');
+do $$ begin assert (select cash from public.revenues where shop_id=1) = 800000, 'cash computed'; end $$;
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-11-25', p_sales => 5, p_delivery => 0)$q$, 'DUPLICATE_DAY');
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-25', p_sales => 2000000, p_delivery => 0, p_source => 'excel',
+  p_excel_grand_total => 2100000, p_excel_file_name => 'a.xls',
+  p_items => '[{"category":"شاورما","item":"لفة","qty":3,"amount":1500000},{"category":"بدون قسم","item":"ماء","qty":1,"amount":500000}]', p_replace => true);
 do $$ begin assert (select count(*) from public.revenues where shop_id=1) = 1, 'replaced'; assert (select count(*) from public.revenue_items) = 2, 'items'; end $$;
-select pg_temp.expect_error($q$select public.save_revenue(2, '2025-11-25', 5, 0, 0)$q$, 'FORBIDDEN');
-select pg_temp.expect_error($q$select public.save_revenue(1, '2025-11-26', 5, 3, 3)$q$, 'CASH_NEGATIVE');
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 2, p_date => '2025-11-25', p_sales => 5, p_delivery => 0)$q$, 'FORBIDDEN');
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-11-26', p_sales => 5, p_delivery => 6)$q$, 'APPS_GT_SALES');
 select pg_temp.expect_error($q$insert into public.revenues(shop_id, rev_date, total) values (3,'2025-11-01',5)$q$, '%row-level security%');
 select pg_temp.expect_error($q$delete from public.revenues$q$, '%permission denied%');
 do $$ begin assert (select count(*) from public.audit_log) = 0, 'shop user cannot read audit'; end $$;
@@ -100,8 +101,8 @@ select pg_temp.expect_error($q$update public.profiles set role='owner'$q$, '%per
 -- ===== المشرف (عرض 3، تعديل 4) =====
 select pg_temp.login('00000000-0000-0000-0000-000000000002');
 do $$ begin assert (select count(*) from public.shops) = 2, 'sup sees 2'; assert (select count(*) from public.revenues) = 0, 'sup sees no shop1 revenues'; end $$;
-select pg_temp.expect_error($q$select public.save_revenue(3, '2025-11-25', 5, 0, 0)$q$, 'FORBIDDEN');
-select public.save_revenue(4, '2025-11-25', 5000, 0, 0);
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 3, p_date => '2025-11-25', p_sales => 5, p_delivery => 0)$q$, 'FORBIDDEN');
+select public.save_revenue(p_shop_id => 4, p_date => '2025-11-25', p_sales => 5000, p_delivery => 0);
 select pg_temp.expect_error($q$select public.save_expense(null, 4, '2025-11-25', 'quick', 'غاز', null, null, 100, null, true)$q$, 'NOT_SHAREABLE');
 select pg_temp.expect_error($q$select public.report_overall('2025-11-01','2025-11-30')$q$, 'FORBIDDEN');
 
@@ -206,7 +207,7 @@ do $$ begin
   assert (select count(*) from public.audit_log) = 0, 'owner cannot read audit';
   assert (select count(*) from public.profiles) = 1, 'owner sees only own profile';
 end $$;
-select public.save_revenue(5, '2025-11-28', 777, 0, 0);          -- يعدّل أي محل
+select public.save_revenue(p_shop_id => 5, p_date => '2025-11-28', p_sales => 777, p_delivery => 0);          -- يعدّل أي محل
 select public.save_expense(null, 4, '2025-11-28', 'quick', 'غاز', null, null, 100, null);
 select public.report_overall('2025-11-01', '2025-11-30') is not null;
 select pg_temp.expect_error($q$select public.restore_revenue(gen_random_uuid())$q$, 'FORBIDDEN');
@@ -236,4 +237,55 @@ begin
 end $$;
 select pg_temp.login('00000000-0000-0000-0000-000000000002');
 reset role;
+
+-- ======================= تسليم اليوم: أجور العمال، المصاريف، نقص/زيادة، وارد =======================
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003'); -- مستخدم سومر كنج
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-29', p_sales => 1000000, p_delivery => 150000,
+  p_wages => 50000, p_day_expenses => 30000, p_over_short => -10000, p_extra_income => 20000, p_extra_income_note => 'بيع كراتين');
+reset role;
+do $$
+declare v_id uuid := (select id from public.revenues where shop_id = 1 and rev_date = '2025-11-29');
+begin
+  assert (select total from public.revenues where id = v_id) = 1020000, 'total = sales + extra';
+  assert (select cash from public.revenues where id = v_id) = 870000, 'cash = total - apps';
+  assert (select count(*) from public.expenses where revenue_id = v_id and deleted_at is null) = 3, '3 auto expenses';
+  assert (select amount from public.expenses where revenue_id = v_id and auto_kind = 'wages') = 50000, 'wages';
+  assert (select amount from public.expenses where revenue_id = v_id and auto_kind = 'shortage') = 10000, 'shortage';
+  assert (select name from public.expenses where revenue_id = v_id and auto_kind = 'day_expenses') = 'مصاريف اليوم', 'name';
+end $$;
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+-- لا يُحذف أو يُعدَّل مصروف مرتبط من شاشة المصاريف
+select pg_temp.expect_error($q$select public.delete_expense((select id from public.expenses where auto_kind = 'wages' and deleted_at is null))$q$, 'AUTO_EXPENSE');
+select pg_temp.expect_error($q$select public.save_expense((select id from public.expenses where auto_kind = 'wages' and deleted_at is null), 1, '2025-11-29', 'quick', 'x', null, null, 1, null)$q$, 'AUTO_EXPENSE');
+-- تعديل الإيراد: بلا أجور، وزيادة بدل النقص
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-29', p_sales => 1000000, p_delivery => 150000,
+  p_wages => 0, p_day_expenses => 30000, p_over_short => 5000, p_extra_income => 20000, p_replace => true);
+reset role;
+do $$
+declare v_id uuid := (select id from public.revenues where shop_id = 1 and rev_date = '2025-11-29');
+begin
+  assert (select total from public.revenues where id = v_id) = 1025000, 'total includes surplus';
+  assert (select count(*) from public.expenses where revenue_id = v_id and deleted_at is null) = 1, 'only day expenses left';
+end $$;
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+do $$ declare r jsonb := public.report_shop(1, '2025-11-29', '2025-11-29'); begin
+  assert (r->'revenue'->>'sales')::bigint = 1000000 and (r->'revenue'->>'extra_income')::bigint = 20000 and (r->'revenue'->>'surplus')::bigint = 5000, 'report revenue parts';
+  assert (r->'expenses'->>'day_expenses')::bigint = 30000 and (r->'expenses'->>'wages')::bigint = 0, 'report expense parts';
+  assert (r->>'net')::bigint = 1025000 - 30000, 'net';
+end $$;
+-- حذف الإيراد يحذف مصاريفه، والاسترجاع (أدمن) يعيدها
+select public.soft_delete_revenue((select id from public.revenues where shop_id = 1 and rev_date = '2025-11-29' and deleted_at is null));
+reset role;
+do $$ begin assert (select count(*) from public.expenses e join public.revenues r on r.id = e.revenue_id
+                    where r.rev_date = '2025-11-29' and e.deleted_at is null) = 0, 'autos deleted with revenue'; end $$;
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000001');
+select public.restore_revenue((select id from public.revenues where shop_id = 1 and rev_date = '2025-11-29'));
+select pg_temp.expect_error($q$select public.restore_expense((select id from public.expenses where auto_kind = 'day_expenses' and deleted_at is not null limit 1))$q$, 'AUTO_EXPENSE');
+reset role;
+do $$ begin assert (select count(*) from public.expenses e join public.revenues r on r.id = e.revenue_id
+                    where r.rev_date = '2025-11-29' and e.deleted_at is null) = 1, 'autos back after restore'; end $$;
 \echo ALL TESTS PASSED

@@ -75,8 +75,14 @@ export function PrintableShopReport({ r }: { r: ShopReport }) {
         <Box label="إجمالي المصاريف" value={formatIQD(r.expenses.total)} color={RED} />
         <Box label="أيام مسجلة" value={formatNumber(r.revenue.days)} />
         <Box label="نقد" value={formatIQD(r.revenue.cash)} />
-        <Box label="توصيل" value={formatIQD(r.revenue.delivery)} />
-        <Box label="آجل" value={formatIQD(r.revenue.credit)} />
+        <Box label="التطبيقات" value={formatIQD(r.revenue.delivery)} />
+        <Box label="المبيعات" value={formatIQD(r.revenue.sales ?? r.revenue.total)} />
+        {r.revenue.extra_income > 0 && <Box label="الوارد" value={formatIQD(r.revenue.extra_income)} color={GREEN} />}
+        {r.revenue.surplus > 0 && <Box label="الزيادة" value={formatIQD(r.revenue.surplus)} color={GREEN} />}
+        {r.revenue.credit > 0 && <Box label="آجل (قديم)" value={formatIQD(r.revenue.credit)} />}
+        {r.expenses.wages > 0 && <Box label="أجور العمال" value={formatIQD(r.expenses.wages)} color={RED} />}
+        {r.expenses.day_expenses > 0 && <Box label="مصاريف اليوم" value={formatIQD(r.expenses.day_expenses)} color={RED} />}
+        {r.expenses.shortage > 0 && <Box label="النقص" value={formatIQD(r.expenses.shortage)} color={RED} />}
         <Box label="مصاريف سريعة" value={formatIQD(r.expenses.quick)} />
         <Box label="مشتريات" value={formatIQD(r.expenses.purchase)} />
         <Box label="منها مشتركة" value={formatIQD(r.expenses.shared)} />
@@ -211,8 +217,8 @@ export function PrintableOverallReport({ r }: { r: OverallReport }) {
         <Box label="مجموع المصاريف" value={formatIQD(r.totals.expenses)} color={RED} />
         <Box label="عدد المحلات" value={formatNumber(r.totals.shops)} />
         <Box label="نقد" value={formatIQD(r.totals.cash)} />
-        <Box label="توصيل" value={formatIQD(r.totals.delivery)} />
-        <Box label="آجل" value={formatIQD(r.totals.credit)} />
+        <Box label="التطبيقات" value={formatIQD(r.totals.delivery)} />
+        {r.totals.credit > 0 && <Box label="آجل (قديم)" value={formatIQD(r.totals.credit)} />}
         <Box label="مجموع الذمم للموردين" value={formatIQD(r.totals.payables ?? 0)} color={r.totals.payables ? RED : undefined} />
       </div>
 
