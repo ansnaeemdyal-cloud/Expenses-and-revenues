@@ -63,8 +63,10 @@ export interface SaveRevenueParams {
   delivery: number;
   wages: number;
   dayExpenses: number;
-  /** موجب = زيادة، سالب = نقص */
-  overShort: number;
+  shortage: number;
+  surplus: number;
+  /** النقد الموجود (الجرد): إن أُرسل يحسب الخادم النقص/الزيادة منه */
+  cashCounted: number | null;
   extraIncome: number;
   extraIncomeNote?: string | null;
   note?: string | null;
@@ -84,7 +86,9 @@ export async function saveRevenue(p: SaveRevenueParams): Promise<string> {
       p_delivery: p.delivery,
       p_wages: p.wages,
       p_day_expenses: p.dayExpenses,
-      p_over_short: p.overShort,
+      p_shortage: p.shortage,
+      p_surplus: p.surplus,
+      p_cash_counted: p.cashCounted,
       p_extra_income: p.extraIncome,
       p_extra_income_note: p.extraIncomeNote ?? null,
       p_note: p.note ?? null,

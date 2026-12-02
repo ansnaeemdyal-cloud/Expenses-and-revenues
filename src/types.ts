@@ -55,8 +55,12 @@ export interface Revenue {
   cash: number;
   wages: number;
   day_expenses: number;
-  /** موجب = زيادة، سالب = نقص */
-  over_short: number;
+  /** نقص في الصندوق (يُسجَّل مصروفاً) */
+  shortage: number;
+  /** زيادة في الصندوق (تُسجَّل وارداً) */
+  surplus: number;
+  /** النقد الموجود فعلاً (الجرد)، إن أُدخل */
+  cash_counted: number | null;
   extra_income: number;
   extra_income_note: string | null;
   note: string | null;

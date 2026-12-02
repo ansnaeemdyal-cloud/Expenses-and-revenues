@@ -1,39 +1,53 @@
 /** تسليم اليوم: الحساب المشترك بين الإدخال اليدوي واستيراد Excel */
 
-export type OverShortType = 'shortage' | 'surplus';
-
 export interface ClosingInput {
   sales: number;
   /** منه التطبيقات */
   apps: number;
   wages: number;
   dayExpenses: number;
-  overShortType: OverShortType;
-  overShortAmount: number;
   extraIncome: number;
+  /** نقص في الصندوق (يدوي) */
+  shortage: number;
+  /** زيادة في الصندوق (يدوي) */
+  surplus: number;
+  /** النقد الموجود فعلاً في الصندوق (الجرد) — إن وُجد يُحسب النقص/الزيادة منه */
+  cashCounted: number | null;
 }
 
 export interface ClosingResult {
+  /** النقد المتوقع = المبيعات − التطبيقات − الأجور − المصاريف + الوارد */
+  expectedCash: number;
+  /** الفرق بين الموجود والمتوقع (موجب زيادة، سالب نقص)؛ null إن لم يُدخل الجرد */
+  countDiff: number | null;
+  /** النقص والزيادة الفعليان (من الجرد إن وُجد، وإلا اليدويان) */
+  shortage: number;
+  surplus: number;
+  fromCount: boolean;
   /** إجمالي الإيرادات = المبيعات + الوارد + الزيادة */
   totalRevenue: number;
-  /** مجموع ما يُسجَّل مصروفاً = أجور العمال + مجموع المصاريف + النقص */
+  /** ما يُسجَّل مصروفاً = أجور العمال + مجموع المصاريف + النقص */
   totalExpenses: number;
-  /** القيمة المخزّنة: موجب زيادة، سالب نقص */
-  overShort: number;
-  /** النقد المسلَّم = المبيعات − التطبيقات − الأجور − المصاريف + الوارد + الزيادة − النقص */
+  /** النقد المسلَّم: الموجود في الصندوق إن أُدخل، وإلا المتوقع − النقص + الزيادة */
   cashHandover: number;
   appsTooHigh: boolean;
 }
 
 export function computeClosing(v: ClosingInput): ClosingResult {
-  const overShort = v.overShortType === 'surplus' ? v.overShortAmount : -v.overShortAmount;
-  const surplus = Math.max(overShort, 0);
-  const shortage = Math.max(-overShort, 0);
+  const expectedCash = v.sales - v.apps - v.wages - v.dayExpenses + v.extraIncome;
+  const fromCount = v.cashCounted != null;
+  const countDiff = fromCount ? (v.cashCounted as number) - expectedCash : null;
+  const shortage = fromCount ? Math.max(-(countDiff as number), 0) : v.shortage;
+  const surplus = fromCount ? Math.max(countDiff as number, 0) : v.surplus;
   return {
+    expectedCash,
+    countDiff,
+    shortage,
+    surplus,
+    fromCount,
     totalRevenue: v.sales + v.extraIncome + surplus,
     totalExpenses: v.wages + v.dayExpenses + shortage,
-    overShort,
-    cashHandover: v.sales - v.apps - v.wages - v.dayExpenses + v.extraIncome + surplus - shortage,
+    cashHandover: fromCount ? (v.cashCounted as number) : expectedCash - shortage + surplus,
     appsTooHigh: v.apps > v.sales,
   };
 }

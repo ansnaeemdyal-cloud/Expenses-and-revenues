@@ -242,7 +242,7 @@ reset role;
 set role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-000000000003'); -- مستخدم سومر كنج
 select public.save_revenue(p_shop_id => 1, p_date => '2025-11-29', p_sales => 1000000, p_delivery => 150000,
-  p_wages => 50000, p_day_expenses => 30000, p_over_short => -10000, p_extra_income => 20000, p_extra_income_note => 'بيع كراتين');
+  p_wages => 50000, p_day_expenses => 30000, p_shortage => 10000, p_extra_income => 20000, p_extra_income_note => 'بيع كراتين');
 reset role;
 do $$
 declare v_id uuid := (select id from public.revenues where shop_id = 1 and rev_date = '2025-11-29');
@@ -261,7 +261,7 @@ select pg_temp.expect_error($q$select public.delete_expense((select id from publ
 select pg_temp.expect_error($q$select public.save_expense((select id from public.expenses where auto_kind = 'wages' and deleted_at is null), 1, '2025-11-29', 'quick', 'x', null, null, 1, null)$q$, 'AUTO_EXPENSE');
 -- تعديل الإيراد: بلا أجور، وزيادة بدل النقص
 select public.save_revenue(p_shop_id => 1, p_date => '2025-11-29', p_sales => 1000000, p_delivery => 150000,
-  p_wages => 0, p_day_expenses => 30000, p_over_short => 5000, p_extra_income => 20000, p_replace => true);
+  p_wages => 0, p_day_expenses => 30000, p_surplus => 5000, p_extra_income => 20000, p_replace => true);
 reset role;
 do $$
 declare v_id uuid := (select id from public.revenues where shop_id = 1 and rev_date = '2025-11-29');
@@ -288,4 +288,30 @@ select pg_temp.expect_error($q$select public.restore_expense((select id from pub
 reset role;
 do $$ begin assert (select count(*) from public.expenses e join public.revenues r on r.id = e.revenue_id
                     where r.rev_date = '2025-11-29' and e.deleted_at is null) = 1, 'autos back after restore'; end $$;
+
+-- ======================= جرد النقد: المقارنة تحسب النقص/الزيادة =======================
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+-- المتوقع = 1,000,000 − 100,000 − 50,000 − 20,000 + 10,000 = 840,000 ؛ الموجود 830,000 => نقص 10,000 (الإدخال اليدوي يُتجاهل)
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-30', p_sales => 1000000, p_delivery => 100000, p_wages => 50000,
+  p_day_expenses => 20000, p_extra_income => 10000, p_cash_counted => 830000, p_surplus => 999);
+reset role;
+do $$ declare r public.revenues := (select x from public.revenues x where shop_id = 1 and rev_date = '2025-11-30');
+begin
+  assert r.shortage = 10000 and r.surplus = 0, 'shortage from count';
+  assert r.cash_counted = 830000, 'count stored';
+  assert r.total = 1010000, 'total = sales + extra';
+  assert (select name from public.expenses where revenue_id = r.id and auto_kind = 'shortage' and deleted_at is null) = 'نقص في الصندوق', 'shortage expense name';
+end $$;
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+-- الموجود 845,000 => زيادة 5,000 (تُضاف للإيرادات)، ويُحذف مصروف النقص
+select public.save_revenue(p_shop_id => 1, p_date => '2025-11-30', p_sales => 1000000, p_delivery => 100000, p_wages => 50000,
+  p_day_expenses => 20000, p_extra_income => 10000, p_cash_counted => 845000, p_replace => true);
+reset role;
+do $$ declare r public.revenues := (select x from public.revenues x where shop_id = 1 and rev_date = '2025-11-30');
+begin
+  assert r.shortage = 0 and r.surplus = 5000 and r.total = 1015000, 'surplus from count';
+  assert (select count(*) from public.expenses where revenue_id = r.id and auto_kind = 'shortage' and deleted_at is null) = 0, 'no shortage expense';
+end $$;
 \echo ALL TESTS PASSED

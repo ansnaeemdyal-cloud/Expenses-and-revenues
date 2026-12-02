@@ -78,11 +78,11 @@ export function PrintableShopReport({ r }: { r: ShopReport }) {
         <Box label="التطبيقات" value={formatIQD(r.revenue.delivery)} />
         <Box label="المبيعات" value={formatIQD(r.revenue.sales ?? r.revenue.total)} />
         {r.revenue.extra_income > 0 && <Box label="الوارد" value={formatIQD(r.revenue.extra_income)} color={GREEN} />}
-        {r.revenue.surplus > 0 && <Box label="الزيادة" value={formatIQD(r.revenue.surplus)} color={GREEN} />}
+        {r.revenue.surplus > 0 && <Box label="زيادة في الصندوق" value={formatIQD(r.revenue.surplus)} color={GREEN} />}
         {r.revenue.credit > 0 && <Box label="آجل (قديم)" value={formatIQD(r.revenue.credit)} />}
         {r.expenses.wages > 0 && <Box label="أجور العمال" value={formatIQD(r.expenses.wages)} color={RED} />}
         {r.expenses.day_expenses > 0 && <Box label="مصاريف اليوم" value={formatIQD(r.expenses.day_expenses)} color={RED} />}
-        {r.expenses.shortage > 0 && <Box label="النقص" value={formatIQD(r.expenses.shortage)} color={RED} />}
+        {r.expenses.shortage > 0 && <Box label="نقص في الصندوق" value={formatIQD(r.expenses.shortage)} color={RED} />}
         <Box label="مصاريف سريعة" value={formatIQD(r.expenses.quick)} />
         <Box label="مشتريات" value={formatIQD(r.expenses.purchase)} />
         <Box label="منها مشتركة" value={formatIQD(r.expenses.shared)} />
