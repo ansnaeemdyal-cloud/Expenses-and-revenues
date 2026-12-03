@@ -11,6 +11,9 @@ import { Page } from '../components/Layout';
 import { ConfirmDialog, ErrorBox, Field, MoneyInput, PageLoader, Spinner } from '../components/ui';
 import { DayClosingFields, EMPTY_CLOSING, closingFromRevenue, closingInvalid, closingNumbers, closingPayload, type ClosingDraft } from '../components/DayClosingFields';
 import type { Revenue } from '../types';
+import { canModifyRevenue, lockReason } from '../lib/revenueStatus';
+import { RevenueStatusBadge } from '../components/RevenueStatusBadge';
+import { Lock } from 'lucide-react';
 
 /** إيراد اليوم (تسليم اليوم): المبيعات + التطبيقات + أجور العمال + المصاريف + نقص/زيادة + وارد */
 export default function RevenueFormPage() {
@@ -19,7 +22,8 @@ export default function RevenueFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const toast = useToast();
-  const { shopById } = useAuth();
+  const auth = useAuth();
+  const { shopById, seesAllShops } = auth;
   const shop = shopById(shopId)!;
 
   const [loading, setLoading] = useState(isEdit);
@@ -52,6 +56,7 @@ export default function RevenueFormPage() {
   }, [id, shopId]);
 
   const nSales = parseAmount(sales);
+  const locked = !!original && !canModifyRevenue(original, auth);
   const { result } = closingNumbers(closing, nSales || 0);
 
   const validate = (): string | null => {
@@ -85,7 +90,11 @@ export default function RevenueFormPage() {
         items: null,
         replace,
       });
-      toast(replace ? 'تم استبدال إيراد اليوم' : isEdit ? 'تم حفظ التعديل' : 'تم حفظ إيراد اليوم');
+      toast(
+        !seesAllShops
+          ? 'تم الإرسال — بانتظار اعتماد المالك أو الأدمن'
+          : replace ? 'تم استبدال إيراد اليوم' : isEdit ? 'تم حفظ التعديل' : 'تم حفظ إيراد اليوم',
+      );
       navigate(`/shop/${shopId}?tab=revenues`, { replace: true });
     } catch (e) {
       if (isDuplicateDay(e) && !replace) setAskReplace(true);
@@ -108,6 +117,20 @@ export default function RevenueFormPage() {
         <ErrorBox message={loadError} />
       ) : (
         <form onSubmit={onSubmit} className="mx-auto max-w-lg space-y-4" noValidate>
+          {original?.status && (
+            <div className="card flex flex-wrap items-center gap-2 !p-3 text-sm">
+              <span className="font-bold">الحالة:</span> <RevenueStatusBadge status={original.status} />
+              {original.status === 'rejected' && original.review_note && <span className="text-loss">— {original.review_note}</span>}
+            </div>
+          )}
+          {locked && original && (
+            <div className="card flex items-center gap-2 border-sky-400/40 !p-3 text-sm">
+              <Lock className="icon-sm shrink-0 text-sky-400" /> {lockReason(original.status)}
+            </div>
+          )}
+          {!seesAllShops && !locked && (
+            <p className="rounded-2xl bg-accent/10 px-4 py-2 text-xs text-muted">بعد الحفظ يُرسل للمالك أو الأدمن للاعتماد.</p>
+          )}
           {original?.source === 'excel' && (
             <div className="card flex items-center gap-3 !p-3 text-sm">
               <FileSpreadsheet className="icon shrink-0 text-profit" />
@@ -132,8 +155,8 @@ export default function RevenueFormPage() {
             </Field>
           </div>
 
-          <button type="submit" className="btn-primary w-full text-lg" disabled={busy || result.appsTooHigh}>
-            {busy ? <Spinner /> : <Save className="icon" />} حفظ
+          <button type="submit" className="btn-primary w-full text-lg" disabled={busy || result.appsTooHigh || locked}>
+            {busy ? <Spinner /> : <Save className="icon" />} {seesAllShops ? 'حفظ' : 'حفظ وإرسال للاعتماد'}
           </button>
         </form>
       )}

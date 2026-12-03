@@ -5,9 +5,10 @@ import { useAuth } from './contexts/AuthContext';
 import { useSettings } from './contexts/SettingsContext';
 import { useAppLock } from './contexts/AppLockContext';
 import { AppUpdateGate } from './components/AppUpdateGate';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { WebUpdateGate } from './components/WebUpdateGate';
 import { useIdleLogout, clearLastActive } from './hooks/useIdleLogout';
-import { RequireAuth, RequireAdmin, RequireShop, RequireTotal } from './components/Guards';
+import { RequireAuth, RequireAdmin, RequireReviewer, RequireShop, RequireTotal } from './components/Guards';
 import { PageLoader } from './components/ui';
 import { isConfigured, supabaseConfig } from './lib/supabase';
 import { isNative } from './lib/native/platform';
@@ -19,6 +20,7 @@ const RevenueFormPage = lazy(() => import('./pages/RevenueFormPage'));
 const ImportExcelPage = lazy(() => import('./pages/ImportExcelPage'));
 const ExpenseFormPage = lazy(() => import('./pages/ExpenseFormPage'));
 const SupplierStatementPage = lazy(() => import('./pages/SupplierStatementPage'));
+const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
 const OverallReportPage = lazy(() => import('./pages/OverallReportPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage'));
@@ -66,6 +68,7 @@ function useAndroidBackButton() {
 export default function App() {
   const { session, profile, signOut } = useAuth();
   const { settings } = useSettings();
+  const location = useLocation();
   const { biometricEnabled, lockNow } = useAppLock();
   useAndroidBackButton();
 
@@ -84,6 +87,7 @@ export default function App() {
     <Suspense fallback={<PageLoader />}>
       <AppUpdateGate />
       <WebUpdateGate />
+      <ErrorBoundary resetKey={location.pathname}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />
@@ -94,6 +98,7 @@ export default function App() {
         <Route path="/shop/:shopId/expense/new" element={<RequireAuth><RequireShop edit><ExpenseFormPage /></RequireShop></RequireAuth>} />
         <Route path="/shop/:shopId/expense/:id" element={<RequireAuth><RequireShop edit><ExpenseFormPage /></RequireShop></RequireAuth>} />
         <Route path="/shop/:shopId/suppliers/:supplierId" element={<RequireAuth><RequireShop><SupplierStatementPage /></RequireShop></RequireAuth>} />
+        <Route path="/approvals" element={<RequireAuth><RequireReviewer><ApprovalsPage /></RequireReviewer></RequireAuth>} />
         <Route path="/overall" element={<RequireAuth><RequireTotal><OverallReportPage /></RequireTotal></RequireAuth>} />
         <Route path="/users" element={<RequireAuth><RequireAdmin><UsersPage /></RequireAdmin></RequireAuth>} />
         <Route path="/audit" element={<RequireAuth><RequireAdmin><AuditLogPage /></RequireAdmin></RequireAuth>} />
@@ -101,6 +106,7 @@ export default function App() {
         <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </ErrorBoundary>
     </Suspense>
   );
 }

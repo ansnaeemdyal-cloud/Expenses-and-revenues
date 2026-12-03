@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
-import { BarChart3, Users, History, Trash2, Settings, Store, ChevronLeft } from 'lucide-react';
+import { BarChart3, Users, History, Trash2, Settings, Store, ChevronLeft, ClipboardCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useAsync } from '../hooks/useAsync';
-import { shopsSummary } from '../lib/api';
+import { countPendingRevenues, shopsSummary } from '../lib/api';
 import { formatDateLong, todayISO } from '../lib/dates';
 import { formatIQD } from '../lib/format';
 import { Page } from '../components/Layout';
@@ -12,12 +12,14 @@ import { NetValue, NetLabel } from '../components/ui';
 const ROLE_NAMES = { admin: 'أدمن', owner: 'المالك', supervisor: 'مشرف', shop_user: 'مستخدم محل' } as const;
 
 export default function HomePage() {
-  const { profile, isAdmin, canViewTotal, shops } = useAuth();
+  const { profile, isAdmin, canViewTotal, shops, seesAllShops } = useAuth();
   const today = todayISO();
   const { data } = useAsync(() => shopsSummary(today, today), [today]);
+  const { data: pending } = useAsync(() => (seesAllShops ? countPendingRevenues() : Promise.resolve(0)), [seesAllShops]);
 
   const links = [
     canViewTotal && { to: '/overall', label: 'التقرير الإجمالي', icon: BarChart3 },
+    seesAllShops && { to: '/approvals', label: 'الاعتماد والترحيل', icon: ClipboardCheck },
     isAdmin && { to: '/users', label: 'المستخدمون', icon: Users },
     isAdmin && { to: '/audit', label: 'سجل التعديلات', icon: History },
     isAdmin && { to: '/trash', label: 'المحذوفات', icon: Trash2 },
@@ -26,6 +28,17 @@ export default function HomePage() {
 
   return (
     <Page title="إجمالي حسابات المطاعم" subtitle={`${profile?.full_name} — ${profile ? ROLE_NAMES[profile.role] : ''}`} back={false}>
+      {seesAllShops && (pending ?? 0) > 0 && (
+        <Link to="/approvals" className="card shine mb-4 flex items-center gap-3 border-accent/50 !p-4 shadow-glow animate-fade-up">
+          <ClipboardCheck className="icon-lg shrink-0 text-accent" />
+          <div className="flex-1">
+            <div className="font-extrabold">بانتظار الاعتماد: {pending} يوم</div>
+            <div className="text-xs text-muted">اضغط للمراجعة والاعتماد أو الترحيل</div>
+          </div>
+          <ChevronLeft className="icon text-muted" />
+        </Link>
+      )}
+
       {/* أول شيء عند فتح التطبيق: التقرير (افتراضياً أسبوع) */}
       <HomeReport />
 

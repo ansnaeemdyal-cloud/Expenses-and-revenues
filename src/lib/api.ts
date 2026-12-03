@@ -16,6 +16,7 @@ import type {
   OverallReport,
   Revenue,
   RevenueSource,
+  RevenueStatus,
   ShopAccess,
   ShopReport,
   ShopSummaryRow,
@@ -359,4 +360,39 @@ export async function updateDeliveryApp(id: number, patch: Partial<Pick<Delivery
   const { data, error } = await supabase.from('delivery_apps').update(patch).eq('id', id).select('id');
   if (error) throw error;
   if (!data?.length) throw new Error('FORBIDDEN');
+}
+
+// ---------------- الاعتماد والترحيل ----------------
+export async function listRevenuesByStatus(statuses: RevenueStatus[], limit = 300): Promise<Revenue[]> {
+  return check(
+    await supabase
+      .from('revenues')
+      .select('*, shop:shops(name)')
+      .in('status', statuses)
+      .is('deleted_at', null)
+      .order('rev_date', { ascending: false })
+      .limit(limit),
+  ) as Revenue[];
+}
+
+export async function countPendingRevenues(): Promise<number> {
+  const { count, error } = await supabase
+    .from('revenues')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'pending')
+    .is('deleted_at', null);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+export async function reviewRevenue(id: string, approve: boolean, note?: string | null): Promise<void> {
+  check(await supabase.rpc('review_revenue', { p_id: id, p_approve: approve, p_note: note ?? null }));
+}
+
+export async function postRevenues(ids: string[]): Promise<number> {
+  return check(await supabase.rpc('post_revenues', { p_ids: ids })) as number;
+}
+
+export async function unpostRevenue(id: string): Promise<void> {
+  check(await supabase.rpc('unpost_revenue', { p_id: id }));
 }

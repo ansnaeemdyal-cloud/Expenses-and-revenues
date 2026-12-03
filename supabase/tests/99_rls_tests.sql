@@ -353,4 +353,47 @@ insert into public.delivery_apps (name, sort_order) values ('كريم', 4);
 update public.delivery_apps set active = false where name = 'يمك';
 reset role;
 do $$ begin assert (select count(*) from public.delivery_apps where active) = 3, 'admin manages apps'; end $$;
+
+-- ======================= الاعتماد والترحيل =======================
+set role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000003'); -- عامل سومر كنج
+select public.save_revenue(p_shop_id => 1, p_date => '2025-12-05', p_sales => 500000);
+do $$ begin assert (select status from public.revenues where shop_id = 1 and rev_date = '2025-12-05') = 'pending', 'worker entry is pending'; end $$;
+select pg_temp.expect_error($q$select public.review_revenue((select id from public.revenues where shop_id = 1 and rev_date = '2025-12-05'), true)$q$, 'FORBIDDEN');
+select pg_temp.expect_error($q$select public.post_revenues(array(select id from public.revenues where shop_id = 1 and rev_date = '2025-12-05'))$q$, 'FORBIDDEN');
+-- المالك يرفض مع سبب
+select pg_temp.login('00000000-0000-0000-0000-000000000004');
+select public.review_revenue((select id from public.revenues where shop_id = 1 and rev_date = '2025-12-05'), false, 'المبلغ ناقص');
+select pg_temp.expect_error($q$select public.post_revenues(array(select id from public.revenues where shop_id = 1 and rev_date = '2025-12-05'))$q$, 'REJECTED_NOT_POSTABLE');
+-- العامل يصحّح ويعيد الإرسال => بانتظار الاعتماد
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+do $$ begin assert (select status || '|' || review_note from public.revenues where shop_id = 1 and rev_date = '2025-12-05') = 'rejected|المبلغ ناقص', 'rejected with note'; end $$;
+select public.save_revenue(p_shop_id => 1, p_date => '2025-12-05', p_sales => 550000, p_replace => true);
+do $$ begin assert (select status from public.revenues where shop_id = 1 and rev_date = '2025-12-05') = 'pending', 'resubmitted'; end $$;
+-- المالك يعتمد => العامل لا يعدّل ولا يحذف
+select pg_temp.login('00000000-0000-0000-0000-000000000004');
+select public.review_revenue((select id from public.revenues where shop_id = 1 and rev_date = '2025-12-05'), true);
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-12-05', p_sales => 1, p_replace => true)$q$, 'APPROVED_LOCKED');
+select pg_temp.expect_error($q$select public.soft_delete_revenue((select id from public.revenues where shop_id = 1 and rev_date = '2025-12-05'))$q$, 'APPROVED_LOCKED');
+-- المالك يعدّل المعتمد (يبقى معتمداً) ثم يرحّل
+select pg_temp.login('00000000-0000-0000-0000-000000000004');
+select public.save_revenue(p_shop_id => 1, p_date => '2025-12-05', p_sales => 560000, p_replace => true);
+do $$ begin assert (select status from public.revenues where shop_id = 1 and rev_date = '2025-12-05') = 'approved', 'owner edit keeps approved'; end $$;
+do $$ begin assert public.post_revenues(array(select id from public.revenues where shop_id = 1 and rev_date = '2025-12-05')) = 1, 'posted 1'; end $$;
+-- بعد الترحيل: المالك لا يعدّل، والعامل لا يعدّل، وإلغاء الترحيل للأدمن فقط
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-12-05', p_sales => 1, p_replace => true)$q$, 'POSTED_LOCKED');
+select pg_temp.expect_error($q$select public.unpost_revenue((select id from public.revenues where shop_id = 1 and rev_date = '2025-12-05'))$q$, 'FORBIDDEN');
+select pg_temp.login('00000000-0000-0000-0000-000000000003');
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 1, p_date => '2025-12-05', p_sales => 1, p_replace => true)$q$, 'POSTED_LOCKED');
+-- الأدمن يعدّل المُرحَّل (يبقى مرحّلاً)، ويلغي الترحيل
+select pg_temp.login('00000000-0000-0000-0000-000000000001');
+select public.save_revenue(p_shop_id => 1, p_date => '2025-12-05', p_sales => 570000, p_replace => true);
+do $$ begin assert (select status || '|' || sales from public.revenues where shop_id = 1 and rev_date = '2025-12-05') = 'posted|570000', 'admin edits posted'; end $$;
+select public.unpost_revenue((select id from public.revenues where shop_id = 1 and rev_date = '2025-12-05'));
+do $$ begin assert (select status from public.revenues where shop_id = 1 and rev_date = '2025-12-05') = 'approved', 'unposted'; end $$;
+-- إدخال الأدمن معتمد مباشرة
+select public.save_revenue(p_shop_id => 3, p_date => '2025-12-05', p_sales => 1000);
+do $$ begin assert (select status from public.revenues where shop_id = 3 and rev_date = '2025-12-05') = 'approved', 'admin entry approved'; end $$;
+reset role;
 \echo ALL TESTS PASSED

@@ -5,6 +5,8 @@ export type FontSize = 'sm' | 'md' | 'lg';
 export type RevenueSource = 'manual' | 'excel';
 export type ExpenseKind = 'quick' | 'purchase';
 export type PaymentMethod = 'cash' | 'credit';
+/** حالة إيراد اليوم: بانتظار الاعتماد، معتمد، مرفوض، مُرحَّل (مقفل) */
+export type RevenueStatus = 'pending' | 'approved' | 'rejected' | 'posted';
 /** إضافة في تسليم اليوم: زيادة (وارد) أو نقص/عجز (مصروف) */
 export type ExtraKind = 'income' | 'deficit';
 
@@ -80,6 +82,13 @@ export interface Revenue {
   /** الإضافات (عند تحميل إيراد واحد) */
   revenue_extras?: { kind: ExtraKind; amount: number; note: string | null; sort_order: number }[];
   note: string | null;
+  status: RevenueStatus;
+  /** سبب الرفض أو ملاحظة المراجع */
+  review_note: string | null;
+  reviewed_at: string | null;
+  posted_at: string | null;
+  /** اسم المحل (في شاشة الاعتماد) */
+  shop?: { name: string } | null;
   source: RevenueSource;
   excel_grand_total: number | null;
   excel_file_name: string | null;

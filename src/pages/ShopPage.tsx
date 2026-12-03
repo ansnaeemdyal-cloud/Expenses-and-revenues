@@ -5,6 +5,9 @@ import { SuppliersTab } from '../components/SuppliersTab';
 import { ShopSettingsModal } from '../components/ShopSettingsModal';
 import { BalanceCard } from '../components/BalanceCard';
 import { DailyTable } from '../components/DailyTable';
+import { RevenueStatusBadge } from '../components/RevenueStatusBadge';
+import { ReviewActions } from '../components/ReviewActions';
+import { canModifyRevenue } from '../lib/revenueStatus';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useAsync } from '../hooks/useAsync';
@@ -75,6 +78,7 @@ export default function ShopPage() {
 function RevenuesTab({ shopId, from, to, canEdit }: { shopId: number; from: string; to: string; canEdit: boolean }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const auth = useAuth();
   const { data, error, loading, reload } = useAsync(() => listRevenues(shopId, from, to), [shopId, from, to]);
   const [toDelete, setToDelete] = useState<Revenue | null>(null);
   const [busy, setBusy] = useState(false);
@@ -137,12 +141,13 @@ function RevenuesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
               <div className="flex items-start gap-3">
                 <button
                   className="min-w-0 flex-1 text-start"
-                  onClick={() => canEdit && navigate(`/shop/${shopId}/revenue/${r.id}`)}
-                  disabled={!canEdit}
+                  onClick={() => canModifyRevenue(r, auth) && navigate(`/shop/${shopId}/revenue/${r.id}`)}
+                  disabled={!canModifyRevenue(r, auth)}
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold">{formatDateLong(r.rev_date)}</span>
                     {r.source === 'excel' && <span className="badge-accent">Excel</span>}
+                    {r.status && <RevenueStatusBadge status={r.status} />}
                   </div>
                   <div className="num mt-1 text-start text-xl font-extrabold text-gradient">{formatIQD(r.total)}</div>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
@@ -166,8 +171,13 @@ function RevenuesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
                     النقد المسلَّم: <b className="num">{formatIQD(handoverOf(r))}</b>
                   </div>
                   {r.note && <p className="mt-1 line-clamp-2 text-sm text-muted">📝 {r.note}</p>}
+                  {r.status === 'rejected' && (
+                    <p className="mt-1 rounded-xl bg-loss/10 px-2 py-1 text-sm text-loss">
+                      سبب الرفض: {r.review_note || 'بدون سبب'} — صحّحه واحفظ ليُعاد للاعتماد
+                    </p>
+                  )}
                 </button>
-                {canEdit && (
+                {canModifyRevenue(r, auth) && (
                   <div className="flex flex-col gap-1">
                     <Link to={`/shop/${shopId}/revenue/${r.id}`} className="btn-icon hover:bg-fg/10" aria-label="تعديل">
                       <Pencil className="icon-sm" />
@@ -178,6 +188,11 @@ function RevenuesTab({ shopId, from, to, canEdit }: { shopId: number; from: stri
                   </div>
                 )}
               </div>
+              {auth.seesAllShops && r.status && (
+                <div className="mt-3 border-t border-line/10 pt-3">
+                  <ReviewActions r={r} onDone={reload} />
+                </div>
+              )}
             </li>
           ))}
         </ul>

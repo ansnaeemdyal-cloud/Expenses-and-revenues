@@ -27,6 +27,12 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
   return isAdmin ? <>{children}</> : <Denied />;
 }
 
+/** المالك أو الأدمن (الاعتماد والترحيل) */
+export function RequireReviewer({ children }: { children: ReactNode }) {
+  const { seesAllShops } = useAuth();
+  return seesAllShops ? <>{children}</> : <Denied />;
+}
+
 export function RequireTotal({ children }: { children: ReactNode }) {
   const { canViewTotal } = useAuth();
   return canViewTotal ? <>{children}</> : <Denied />;

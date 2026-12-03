@@ -31,7 +31,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export default function ImportExcelPage() {
   const shopId = Number(useParams().shopId);
-  const { shopById } = useAuth();
+  const { shopById, seesAllShops } = useAuth();
   const shop = shopById(shopId)!;
   const toast = useToast();
   const navigate = useNavigate();
@@ -145,7 +145,7 @@ export default function ImportExcelPage() {
       if (await saveEntry(e)) ok++;
     }
     setSavingAll(false);
-    if (ok) toast(`تم حفظ ${ok} من ${pending.length} ملف`);
+    if (ok) toast(`تم حفظ ${ok} من ${pending.length} ملف${seesAllShops ? '' : ' — بانتظار الاعتماد'}`);
   };
 
   const pendingCount = entries.filter((e) => e.report && (e.status === 'ready' || e.status === 'error')).length;
@@ -201,7 +201,7 @@ export default function ImportExcelPage() {
             duplicateInBatch={!!e.date && dupDates.has(e.date)}
             onChange={(patch) => update(e.key, patch)}
             onRemove={() => setEntries((l) => l.filter((x) => x.key !== e.key))}
-            onSave={() => saveEntry(e).then((ok) => ok && toast('تم حفظ الإيراد'))}
+            onSave={() => saveEntry(e).then((ok) => ok && toast(seesAllShops ? 'تم حفظ الإيراد' : 'تم الإرسال — بانتظار اعتماد المالك أو الأدمن'))}
             busy={savingAll}
           />
         ))}
