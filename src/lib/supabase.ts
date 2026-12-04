@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { DEFAULT_LOGIN_DOMAIN, normalizeIraqiPhone, phoneToEmail } from './phone';
 import { checkSupabaseConfig } from './env';
 import { authStorage } from './native/secureStorage';
+import { createImpersonationFetch } from './impersonation';
 
 // فحص الإعداد مرة واحدة: الرابط يُصحَّح تلقائياً إن نُسخ مع /rest/v1/ أو / زائدة
 // (كان يسبب "Invalid path specified in request URL")، وتُكشف القيم التوضيحية مثل PROJECT_REF
@@ -21,6 +22,8 @@ export const supabase = createClient(url || 'https://invalid.supabase.co', anonK
     // على Android: الجلسة مشفّرة في Keystore. في المتصفح: localStorage
     ...(authStorage ? { storage: authStorage } : {}),
   },
+  // "الدخول كمستخدم": يضيف رقم الجلسة فقط — التحقق كله داخل القاعدة
+  global: { fetch: createImpersonationFetch(url || 'https://invalid.supabase.co') },
 });
 
 /** نطاق البريد الداخلي — يجب أن يطابق LOGIN_DOMAIN في Edge Function */

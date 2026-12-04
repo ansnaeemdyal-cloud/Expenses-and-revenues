@@ -226,16 +226,44 @@ export interface AuditFilter {
 }
 
 export async function listAudit(f: AuditFilter): Promise<{ rows: AuditEntry[]; total: number }> {
+  // تسجيل نهاية جلسات "الدخول كمستخدم" التي انتهت بالخمول دون إغلاق (إغلاق التطبيق مثلاً)
+  if (f.page === 0) await supabase.rpc('close_expired_impersonations').then(() => undefined, () => undefined);
   let q = supabase.from('audit_log').select('*', { count: 'exact' }).order('at', { ascending: false });
   if (f.table) q = q.eq('table_name', f.table);
   if (f.action) q = q.eq('action', f.action);
-  if (f.userId) q = q.eq('user_id', f.userId);
+  if (f.userId) q = q.or(`user_id.eq.${f.userId},acted_by.eq.${f.userId}`);
   if (f.from) q = q.gte('at', `${f.from}T00:00:00`);
   if (f.to) q = q.lte('at', `${f.to}T23:59:59.999`);
   const start = f.page * f.pageSize;
   const { data, error, count } = await q.range(start, start + f.pageSize - 1);
   if (error) throw error;
   return { rows: (data ?? []) as AuditEntry[], total: count ?? 0 };
+}
+
+// ---------------- الدخول كمستخدم ----------------
+export interface ImpersonationStart {
+  session_id: string;
+  target_id: string;
+  target_name: string;
+  target_role: Role;
+  started_at: string;
+}
+
+export async function startImpersonationRpc(targetId: string): Promise<ImpersonationStart> {
+  const { data, error } = await supabase.rpc('start_impersonation', { p_target: targetId });
+  if (error) throw error;
+  return data as ImpersonationStart;
+}
+
+export async function touchImpersonationRpc(sessionId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('touch_impersonation', { p_session: sessionId });
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export async function stopImpersonationRpc(sessionId: string, reason: 'manual' | 'logout' | 'idle'): Promise<void> {
+  const { error } = await supabase.rpc('stop_impersonation', { p_session: sessionId, p_reason: reason });
+  if (error) throw error;
 }
 
 // ---------------- إدارة المستخدمين (Edge Function) ----------------

@@ -20,7 +20,7 @@ const IDLE_OPTIONS = [5, 10, 15, 30, 60, 120];
 
 export default function SettingsPage() {
   const { settings, update } = useSettings();
-  const { profile, session, isAdmin } = useAuth();
+  const { profile, session, isAdmin, impersonation } = useAuth();
   const toast = useToast();
 
   const save = async (patch: Parameters<typeof update>[0]) => {
@@ -88,13 +88,20 @@ export default function SettingsPage() {
           </section>
         )}
 
-        <BiometricSettings userId={profile?.id ?? ''} />
+        {/* أثناء الدخول كمستخدم: لا تغيير لكلمة السر أو البصمة (تخص حساب الأدمن الحقيقي) */}
+        {impersonation && (
+          <section className="card border-orange-400/50 text-sm text-orange-400">
+            تغيير كلمة السر والبصمة غير متاح أثناء الدخول كمستخدم. ارجع لحسابك أولاً.
+          </section>
+        )}
+
+        {!impersonation && <BiometricSettings userId={profile?.id ?? ''} />}
 
         {isAdmin && <DeliveryAppsAdmin />}
 
         {isAdmin && <AppUpdateAdmin />}
 
-        <ChangePassword email={session?.user.email ?? ''} />
+        {!impersonation && <ChangePassword email={session?.user.email ?? ''} />}
 
         <section className="card text-sm text-muted">
           <h2 className="mb-2 flex items-center gap-2 font-extrabold text-fg">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { UserPlus, KeyRound, Pencil, Trash2, ShieldCheck, Eye, PenLine, Phone } from 'lucide-react';
+import { UserPlus, KeyRound, Pencil, Trash2, ShieldCheck, Eye, PenLine, Phone, LogIn } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useAsync } from '../hooks/useAsync';
@@ -30,7 +31,9 @@ function displayPhone(u: ManagedUser) {
 
 export default function UsersPage() {
   const toast = useToast();
-  const { profile } = useAuth();
+  const { profile, startImpersonation } = useAuth();
+  const navigate = useNavigate();
+  const [impFor, setImpFor] = useState<ManagedUser | null>(null);
   const { data, error, loading, reload } = useAsync(listUsers, []);
   const [editing, setEditing] = useState<ManagedUser | 'new' | null>(null);
   const [pwFor, setPwFor] = useState<ManagedUser | null>(null);
@@ -47,6 +50,21 @@ export default function UsersPage() {
       toast('تم حذف المستخدم');
       setDelFor(null);
       reload();
+    } catch (e) {
+      toast(errorMessage(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doImpersonate = async () => {
+    if (!impFor) return;
+    setBusy(true);
+    try {
+      await startImpersonation(impFor.id);
+      toast(`أنت الآن تتحكم كـ ${impFor.full_name}`);
+      setImpFor(null);
+      navigate('/', { replace: true });
     } catch (e) {
       toast(errorMessage(e), 'error');
     } finally {
@@ -116,10 +134,35 @@ export default function UsersPage() {
                   <Trash2 className="icon-sm" /> حذف
                 </button>
               </div>
+              {u.active && u.role !== 'admin' && u.id !== profile?.id && (
+                <button
+                  className="btn-ghost mt-2 w-full border border-orange-400/50 !min-h-[2.4rem] text-sm text-orange-400"
+                  onClick={() => setImpFor(u)}
+                >
+                  <LogIn className="icon-sm" /> الدخول كمستخدم
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={!!impFor}
+        title="الدخول كمستخدم"
+        message={
+          <>
+            ستتحكم كـ <b>{impFor?.full_name}</b> بصلاحياته ومحلاته فقط (إضافة، تعديل، حذف، استيراد، تسديد...).
+            <br />
+            كل عملية تُسجَّل باسمه مع أنك نفّذتها نيابةً عنه. تنتهي الجلسة بعد 30 دقيقة خمول أو بالضغط على «رجوع لحسابي».
+          </>
+        }
+        confirmText="دخول"
+        cancelText="إلغاء"
+        busy={busy}
+        onConfirm={doImpersonate}
+        onCancel={() => setImpFor(null)}
+      />
 
       {editing && (
         <UserModal

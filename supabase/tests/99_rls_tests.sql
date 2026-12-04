@@ -395,5 +395,84 @@ do $$ begin assert (select status from public.revenues where shop_id = 1 and rev
 -- إدخال الأدمن معتمد مباشرة
 select public.save_revenue(p_shop_id => 3, p_date => '2025-12-05', p_sales => 1000);
 do $$ begin assert (select status from public.revenues where shop_id = 3 and rev_date = '2025-12-05') = 'approved', 'admin entry approved'; end $$;
+
+-- ===================== الدخول كمستخدم =====================
+create or replace function pg_temp.imp(p text) returns void language plpgsql as $$
+begin perform set_config('request.headers', case when p is null then '' else json_build_object('x-impersonation-session', p)::text end, false); end $$;
+-- غير الأدمن لا يبدأ، ولا دخول كأدمن أو كنفسه
+select pg_temp.login('00000000-0000-0000-0000-000000000004');
+select pg_temp.expect_error($q$select public.start_impersonation('00000000-0000-0000-0000-000000000003')$q$, 'FORBIDDEN');
+select pg_temp.login('00000000-0000-0000-0000-000000000001');
+select pg_temp.expect_error($q$select public.start_impersonation('00000000-0000-0000-0000-000000000001')$q$, 'IMPERSONATE_FORBIDDEN');
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-000000000005','admin2@shops.local');
+insert into public.profiles (id, username, full_name, role) values ('00000000-0000-0000-0000-000000000005','admin2','أدمن ثاني','admin');
+set role authenticated;
+select pg_temp.expect_error($q$select public.start_impersonation('00000000-0000-0000-0000-000000000005')$q$, 'IMPERSONATE_FORBIDDEN');
+-- الأدمن يدخل ككاشير سومر (محل 1 فقط، تعديل)
+select set_config('test.sid', public.start_impersonation('00000000-0000-0000-0000-000000000003') ->> 'session_id', false);
+select pg_temp.imp(current_setting('test.sid'));
+do $$ begin
+  assert public.app_uid() = '00000000-0000-0000-0000-000000000003', 'acts as target';
+  assert public.acting_admin() = '00000000-0000-0000-0000-000000000001', 'acting admin';
+  assert not public.is_admin() and not public.is_reviewer(), 'no admin rights';
+  assert public.can_edit_shop(1) and not public.can_view_shop(2), 'target shops only';
+  assert (select count(*) from public.shops) = 1, 'sees target shops only';
+  assert (select count(*) from public.profiles where id <> '00000000-0000-0000-0000-000000000001') = 1, 'sees target profile only';
+end $$;
+select pg_temp.expect_error($q$select public.save_revenue(p_shop_id => 3, p_date => '2025-12-10', p_sales => 5)$q$, 'FORBIDDEN');
+select pg_temp.expect_error($q$select public.review_revenue((select id from public.revenues where shop_id = 1 limit 1), true)$q$, 'FORBIDDEN');
+select pg_temp.expect_error($q$select public.start_impersonation('00000000-0000-0000-0000-000000000002')$q$, 'IMPERSONATION_ACTIVE');
+select pg_temp.expect_error($q$select public.restore_revenue(gen_random_uuid())$q$, 'FORBIDDEN');
+select public.save_revenue(p_shop_id => 1, p_date => '2025-12-10', p_sales => 7000);
+do $$ begin
+  assert (select status || '|' || created_by || '|' || acted_by from public.revenues where shop_id = 1 and rev_date = '2025-12-10')
+    = 'pending|00000000-0000-0000-0000-000000000003|00000000-0000-0000-0000-000000000001', 'saved as target, acted_by admin';
+end $$;
+-- نفس رقم الجلسة لا يفيد أي حساب آخر، ورقم عشوائي/تالف مرفوض
+select pg_temp.login('00000000-0000-0000-0000-000000000005');
+select pg_temp.expect_error($q$select public.app_uid()$q$, 'IMPERSONATION_EXPIRED');
+select pg_temp.expect_error($q$select count(*) from public.revenues$q$, 'IMPERSONATION_EXPIRED');
+select pg_temp.login('00000000-0000-0000-0000-000000000001');
+select pg_temp.imp('not-a-uuid');
+select pg_temp.expect_error($q$select count(*) from public.revenues$q$, 'IMPERSONATION_EXPIRED');
+select pg_temp.imp(gen_random_uuid()::text);
+select pg_temp.expect_error($q$select count(*) from public.revenues$q$, 'IMPERSONATION_EXPIRED');
+-- النشاط يمدد، والخمول 30 دقيقة ينهي الجلسة (بلا رجوع صامت لصلاحيات الأدمن)
+select pg_temp.imp(current_setting('test.sid'));
+do $$ begin assert public.touch_impersonation(current_setting('test.sid')::uuid), 'touch ok'; end $$;
+reset role;
+update public.impersonation_sessions set last_activity_at = now() - interval '31 minutes' where id = current_setting('test.sid')::uuid;
+set role authenticated;
+select pg_temp.expect_error($q$select count(*) from public.revenues$q$, 'IMPERSONATION_EXPIRED');
+do $$ begin assert not public.touch_impersonation(current_setting('test.sid')::uuid), 'touch expired'; end $$;
+select public.stop_impersonation(current_setting('test.sid')::uuid, 'manual');
+select pg_temp.imp(null);
+do $$ begin
+  assert (select end_reason from public.impersonation_sessions where id = current_setting('test.sid')::uuid) = 'idle', 'ended idle';
+  assert public.app_uid() = '00000000-0000-0000-0000-000000000001' and public.is_admin(), 'back to admin';
+  assert (select count(*) from public.audit_log where record_id = current_setting('test.sid') and action in ('IMPERSONATE_START', 'IMPERSONATE_END')) = 2, 'start/end logged';
+  assert exists (select 1 from public.audit_log where table_name = 'revenues' and action = 'INSERT'
+                 and user_id = '00000000-0000-0000-0000-000000000003' and acted_by = '00000000-0000-0000-0000-000000000001'
+                 and acted_by_name = 'الوالد' and user_name = 'كاشير سومر'), 'audit on behalf';
+end $$;
+-- جلسة كمالك: يعتمد باسمه، وتعطيل الأدمن ينهيها فوراً، والرجوع اليدوي يُسجَّل
+select set_config('test.sid', public.start_impersonation('00000000-0000-0000-0000-000000000004') ->> 'session_id', false);
+select pg_temp.imp(current_setting('test.sid'));
+select public.review_revenue((select id from public.revenues where shop_id = 1 and rev_date = '2025-12-10'), true);
+do $$ begin assert (select reviewed_by from public.revenues where shop_id = 1 and rev_date = '2025-12-10') = '00000000-0000-0000-0000-000000000004', 'reviewed as owner'; end $$;
+select public.stop_impersonation(current_setting('test.sid')::uuid, 'logout');
+select pg_temp.expect_error($q$select count(*) from public.revenues$q$, 'IMPERSONATION_EXPIRED');
+select pg_temp.imp(null);
+do $$ begin assert (select end_reason from public.impersonation_sessions where id = current_setting('test.sid')::uuid) = 'logout', 'ended logout'; end $$;
+select set_config('test.sid', public.start_impersonation('00000000-0000-0000-0000-000000000003') ->> 'session_id', false);
+reset role;
+update public.profiles set active = false where id = '00000000-0000-0000-0000-000000000003';
+set role authenticated;
+select pg_temp.imp(current_setting('test.sid'));
+select pg_temp.expect_error($q$select public.app_uid()$q$, 'IMPERSONATION_EXPIRED');
+select pg_temp.imp(null);
+reset role;
+update public.profiles set active = true where id = '00000000-0000-0000-0000-000000000003';
 reset role;
 \echo ALL TESTS PASSED

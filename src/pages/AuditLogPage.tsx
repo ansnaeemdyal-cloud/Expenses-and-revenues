@@ -17,6 +17,14 @@ const TABLES: Record<string, string> = {
   supplier_payments: 'تسديدات الموردين',
   app_config: 'تحديث التطبيق',
   delivery_apps: 'تطبيقات التوصيل',
+  impersonation_sessions: 'الدخول كمستخدم',
+};
+
+const END_REASONS: Record<string, string> = {
+  manual: 'رجوع لحسابه',
+  logout: 'تسجيل خروج',
+  idle: 'خمول 30 دقيقة',
+  replaced: 'بدأ جلسة أخرى',
 };
 
 const ACTIONS: Record<AuditEntry['action'], { label: string; cls: string }> = {
@@ -25,7 +33,22 @@ const ACTIONS: Record<AuditEntry['action'], { label: string; cls: string }> = {
   DELETE: { label: 'حذف', cls: 'border-loss/40 bg-loss/15 text-loss' },
   RESTORE: { label: 'استرجاع', cls: 'border-sky-400/40 bg-sky-400/15 text-sky-400' },
   ADMIN: { label: 'إدارة', cls: 'border-fuchsia-400/40 bg-fuchsia-400/15 text-fuchsia-400' },
+  IMPERSONATE_START: { label: 'بدء دخول كمستخدم', cls: 'border-orange-400/50 bg-orange-400/15 text-orange-400' },
+  IMPERSONATE_END: { label: 'نهاية دخول كمستخدم', cls: 'border-orange-400/50 bg-orange-400/10 text-orange-400' },
 };
+
+/** من نفّذ العملية: نصٌّ واضح عند التنفيذ نيابةً عن مستخدم */
+function actorText(e: AuditEntry): string {
+  const user = e.user_name ?? 'غير معروف';
+  const admin = e.acted_by_name ?? 'الأدمن';
+  if (e.action === 'IMPERSONATE_START') return `${admin} دخل كـ ${user}`;
+  if (e.action === 'IMPERSONATE_END') {
+    const reason = END_REASONS[(e.new_data?.end_reason as string) ?? ''];
+    return `${admin} أنهى الدخول كـ ${user}${reason ? ` (${reason})` : ''}`;
+  }
+  if (e.acted_by) return `نفّذها ${admin} نيابةً عن ${user}`;
+  return user;
+}
 
 const FIELD_NAMES: Record<string, string> = {
   rev_date: 'التاريخ',
@@ -58,6 +81,11 @@ const FIELD_NAMES: Record<string, string> = {
   amount: 'المبلغ',
   shop_id: 'المحل',
   shared_group_id: 'مجموعة المشترك',
+  admin_name: 'الأدمن',
+  target_name: 'المستخدم',
+  started_at: 'البداية',
+  ended_at: 'النهاية',
+  end_reason: 'سبب الانتهاء',
   deleted_at: 'وقت الحذف',
   full_name: 'الاسم',
   role: 'الدور',
@@ -77,7 +105,7 @@ const FIELD_NAMES: Record<string, string> = {
   apk_url: 'رابط APK',
   release_notes: 'ملاحظات الإصدار',
 };
-const HIDDEN = new Set(['updated_at', 'updated_by', 'created_at', 'created_by', 'deleted_by', 'id']);
+const HIDDEN = new Set(['updated_at', 'updated_by', 'created_at', 'created_by', 'deleted_by', 'id', 'acted_by', 'admin_id', 'target_id']);
 const PAGE_SIZE = 40;
 
 function show(v: unknown): string {
@@ -181,7 +209,7 @@ export default function AuditLogPage() {
             <ul className="space-y-2">
               {data.rows.map((e) => {
                 const a = ACTIONS[e.action];
-                const label =
+                const label = e.table_name === 'impersonation_sessions' ? '' :
                   (e.new_data?.name as string) ??
                   (e.old_data?.name as string) ??
                   (e.new_data?.full_name as string) ??
@@ -200,8 +228,8 @@ export default function AuditLogPage() {
                           {label && <span className="font-normal text-muted"> — {label}</span>}
                           {amount != null && <span className="num ms-2 text-sm text-muted">({Number(amount).toLocaleString('en-US')})</span>}
                         </div>
-                        <div className="text-xs text-muted">
-                          {e.user_name ?? 'غير معروف'} · <span className="num">{formatDateTime(e.at)}</span>
+                        <div className={`text-xs ${e.acted_by ? 'font-bold text-orange-400' : 'text-muted'}`}>
+                          {actorText(e)} · <span className="num">{formatDateTime(e.at)}</span>
                         </div>
                       </div>
                       <ChevronDown className={`icon shrink-0 text-muted transition-transform ${open === e.id ? 'rotate-180' : ''}`} />

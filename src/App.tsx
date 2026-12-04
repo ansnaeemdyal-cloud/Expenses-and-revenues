@@ -6,6 +6,7 @@ import { useSettings } from './contexts/SettingsContext';
 import { useAppLock } from './contexts/AppLockContext';
 import { AppUpdateGate } from './components/AppUpdateGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ImpersonationBar } from './components/ImpersonationBar';
 import { WebUpdateGate } from './components/WebUpdateGate';
 import { useIdleLogout, clearLastActive } from './hooks/useIdleLogout';
 import { RequireAuth, RequireAdmin, RequireReviewer, RequireShop, RequireTotal } from './components/Guards';
@@ -87,8 +88,10 @@ export default function App() {
     <Suspense fallback={<PageLoader />}>
       <AppUpdateGate />
       <WebUpdateGate />
+      <ImpersonationBar />
       <ErrorBoundary resetKey={location.pathname}>
-      <Routes>
+      {/* تغيّر الهوية (الدخول كمستخدم / الرجوع) يعيد بناء الشاشات فلا تبقى بيانات الحساب السابق */}
+      <Routes key={profile?.id ?? 'guest'}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />
         <Route path="/shop/:shopId" element={<RequireAuth><RequireShop><ShopPage /></RequireShop></RequireAuth>} />

@@ -56,7 +56,7 @@ function corsHeaders(origin: string | null): Record<string, string> {
     ALLOWED_ORIGINS.includes('*') ? '*' : origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
     'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-impersonation-session',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     Vary: 'Origin',
   };
@@ -162,6 +162,10 @@ Deno.serve(async (req) => {
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader?.startsWith('Bearer ')) throw new HttpError(401, 'غير مصرح');
+    // أثناء "الدخول كمستخدم" ممنوع أي تغيير للحسابات أو الصلاحيات أو كلمات السر
+    if (req.headers.get('x-impersonation-session')) {
+      throw new HttpError(403, 'غير مسموح أثناء الدخول كمستخدم — ارجع لحسابك أولاً');
+    }
 
     const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },

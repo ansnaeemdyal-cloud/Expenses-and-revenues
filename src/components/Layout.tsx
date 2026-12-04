@@ -32,7 +32,7 @@ export function Page({
 
   return (
     <div className="min-h-screen pb-24">
-      <header className="sticky top-0 z-40 safe-top">
+      <header className="sticky z-40 safe-top" style={{ top: 'var(--imp-offset, 0px)' }}>
         <div className="glass mx-auto mt-2 flex max-w-5xl items-center gap-2 rounded-3xl px-2 py-2 sm:mx-4 lg:mx-auto">
           {back ? (
             <button onClick={goBack} className="btn-ghost !min-h-[2.6rem] !px-3" aria-label="رجوع">

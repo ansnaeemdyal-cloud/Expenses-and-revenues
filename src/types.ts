@@ -224,9 +224,12 @@ export interface AuditEntry {
   at: string;
   user_id: string | null;
   user_name: string | null;
+  /** الأدمن المنفِّذ أثناء "الدخول كمستخدم" */
+  acted_by: string | null;
+  acted_by_name: string | null;
   table_name: string;
   record_id: string | null;
-  action: 'INSERT' | 'UPDATE' | 'DELETE' | 'RESTORE' | 'ADMIN';
+  action: 'INSERT' | 'UPDATE' | 'DELETE' | 'RESTORE' | 'ADMIN' | 'IMPERSONATE_START' | 'IMPERSONATE_END';
   old_data: Record<string, unknown> | null;
   new_data: Record<string, unknown> | null;
 }
